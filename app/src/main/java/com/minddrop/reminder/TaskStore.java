@@ -35,7 +35,7 @@ final class TaskStore {
  }
  static synchronized void importGuest(Context c){
   if(scope(c).equals("guest"))throw new IllegalStateException("נדרש חשבון אישי");
-  JSONArray a=all(c,"guest");for(int i=0;i<a.length();i++){JSONObject t=a.optJSONObject(i);if(t==null)continue;String id=t.optString("id");JSONObject old=get(c,id);if(old==null){put(c,t,true);String state=t.optString("alarmState");if("scheduled".equals(state)||"permission".equals(state)||"failed".equals(state))AlarmScheduler.schedule(c,t);}}
+  JSONArray a=all(c,"guest");for(int i=0;i<a.length();i++){JSONObject t=a.optJSONObject(i);if(t==null)continue;String id=t.optString("id");JSONObject old=get(c,id);if(old==null){put(c,t,true);String state=t.optString("alarmState");if("scheduled".equals(state)||"permission".equals(state)||"failed".equals(state)||"muted".equals(state))AlarmScheduler.schedule(c,t);}}
   commit(c,"guest",new JSONArray(),new JSONObject());
  }
  static JSONObject change(JSONObject t,String key,Object v){try{t.put(key,v==null?JSONObject.NULL:v);return t;}catch(JSONException e){throw new IllegalArgumentException(e);}}

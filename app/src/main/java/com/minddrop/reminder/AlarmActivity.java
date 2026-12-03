@@ -42,6 +42,7 @@ public class AlarmActivity extends Activity {
   }
  }
  private void renderInternal(){
+  if(AlarmMute.isMuted(this)){visible=false;finish();return;}
   List<JSONObject> q=TaskStore.ringing(this);if(q.isEmpty()){visible=false;finish();return;}
   JSONObject t=q.get(0);String next=t.optString("id");if(!next.equals(id)){expanded=false;actionsOpen=false;}id=next;if(actionMenuRequested){actionsOpen=true;actionMenuRequested=false;}long due=t.optLong("dueAt",System.currentTimeMillis());Date date=new Date(due);
   LinearLayout r=new LinearLayout(this);r.setOrientation(LinearLayout.VERTICAL);r.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);r.setGravity(Gravity.CENTER);r.setPadding(dp(20),dp(24),dp(20),dp(22));r.setBackgroundColor(BG);
@@ -51,7 +52,7 @@ public class AlarmActivity extends Activity {
   add(r,text(new SimpleDateFormat("EEEE, dd.MM.yyyy",new Locale("he","IL")).format(date),15,MUTED,false),0);
   TextView title=text(t.optString("title"),27,INK,true);add(r,title,14);
   if(q.size()>1){java.util.ArrayList<String> names=new java.util.ArrayList<>();for(int n=1;n<Math.min(q.size(),4);n++)names.add(q.get(n).optString("title"));add(r,text("נוספות: "+android.text.TextUtils.join(" · ",names),13,MUTED,false),7);}
-  if(!silent)button(r,"השתק את כל הצלצולים",PANEL,INK,16,()->act("mute_all",0,0));
+  if(!silent)button(r,"השתק את כל הצלצולים",PANEL,INK,16,()->act("mute_all",0,0));button(r,"מצב שקט - כבה גם התראות עתידיות",PANEL,INK,14,()->act("quiet_mode",0,0));
   LinearLayout detail=new LinearLayout(this);detail.setOrientation(LinearLayout.VERTICAL);detail.setBackground(bg(PANEL,18));detail.setPadding(dp(12),dp(2),dp(12),dp(4));add(r,detail,18);
   String details=t.optString("details","").trim();
   TextView paragraph=text(details.isEmpty()?"לא נשמר פירוט למשימה הישנה הזאת. אפשר להוסיף אותו בעריכה.":details,16,INK,false);paragraph.setGravity(Gravity.START);paragraph.setPadding(dp(5),dp(3),dp(5),dp(12));paragraph.setTextIsSelectable(true);

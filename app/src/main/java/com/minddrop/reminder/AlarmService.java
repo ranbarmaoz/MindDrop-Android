@@ -11,16 +11,26 @@ import java.util.*;
 public class AlarmService extends Service {
  static final String CHANNEL="minddrop_alarm_v3", VISUAL_CHANNEL="minddrop_visual_v1", PRESENTATION_CHANGED="com.minddrop.reminder.PRESENTATION_CHANGED";static final int NOTIFICATION_ID=6021, FALLBACK_ID=6022;
  private static volatile boolean running,presenting,handling;
+ private static AlarmService instance;
+ static void haltForMute(Context c){
+  AlarmService service=instance;
+  if(service!=null){
+   service.watchdog.removeCallbacks(service.safetyCheck);service.stopSound();service.sessionStarted=-1;running=false;handling=false;presenting=false;
+   if(service.overlay!=null)try{service.overlay.clear();}catch(Exception ignored){}try{service.stopForeground(STOP_FOREGROUND_REMOVE);}catch(Exception ignored){}service.stopSelf();
+  }else try{c.stopService(new Intent(c,AlarmService.class));}catch(Exception ignored){}
+  NotificationManager manager=c.getSystemService(NotificationManager.class);if(manager!=null)manager.cancelAll();
+ }
  static boolean active(){return handling;}
  static void refreshPresentation(Context c){
   changed(c);
+  if(AlarmMute.isMuted(c))return;
   if(presenting||!TaskStore.ringing(c).isEmpty()||!OverlayStore.all(c).isEmpty()){
    try{c.startForegroundService(new Intent(c,AlarmService.class).setAction("refresh"));}catch(Exception ignored){}
   }
  }
  static void changed(Context c){try{c.sendBroadcast(new Intent(PRESENTATION_CHANGED).setPackage(c.getPackageName()));}catch(Exception ignored){}}
  static void resumePresentation(Context c){
-  if(presenting)return;
+  if(AlarmMute.isMuted(c)||presenting)return;
   if(TaskStore.ringing(c).isEmpty()&&(OverlayStore.all(c).isEmpty()||!Settings.canDrawOverlays(c)))return;
   try{c.startForegroundService(new Intent(c,AlarmService.class).setAction("presentation"));}catch(Exception ignored){}
  }
@@ -34,12 +44,13 @@ public class AlarmService extends Service {
   NotificationChannel quiet=new NotificationChannel(VISUAL_CHANNEL,"התראות שטופלו וממתינות להסרה",NotificationManager.IMPORTANCE_LOW);quiet.setSound(null,null);quiet.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);n.createNotificationChannel(quiet);
  }
  static void fallback(Context c,JSONObject task){
+  if(AlarmMute.blocks(c,task.optLong("dueAt")))return;
   try{ensureChannel(c);String id=task.optString("id");Intent screen=new Intent(c,AlarmActivity.class).setData(Uri.parse("minddrop://fallback/"+id)).putExtra("id",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP);
    PendingIntent pi=PendingIntent.getActivity(c,0,screen,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
    Notification.Builder builder=new Notification.Builder(c,CHANNEL).setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle(task.optString("title")).setContentText("התזכורת ממתינה לפעולה · לחץ לפתיחה").setCategory(Notification.CATEGORY_ALARM).setVisibility(Notification.VISIBILITY_PRIVATE).setOngoing(true).setContentIntent(pi).setFullScreenIntent(pi,true);
    builder.addAction(new Notification.Action.Builder(null,"דחה 10 דק׳",control(c,task,"snooze",10)).build());
    builder.addAction(new Notification.Action.Builder(null,"בוצע",control(c,task,"done",0)).build());
-   builder.addAction(new Notification.Action.Builder(null,"השתק את כולם",control(c,task,"mute_all",0)).build());
+   builder.addAction(new Notification.Action.Builder(null,"מצב שקט",control(c,task,"quiet_mode",0)).build());
    String details=task.optString("details","");if(!details.isEmpty())builder.setStyle(new Notification.BigTextStyle().bigText(details));
    Notification n=builder.build();
    c.getSystemService(NotificationManager.class).notify(FALLBACK_ID,n);
@@ -49,6 +60,7 @@ public class AlarmService extends Service {
  private MediaPlayer player;private Vibrator vibrator;private String currentId;private long currentDue,sessionStarted=-1;private NotificationManager nm;private AlarmOverlay overlay;
  private final Handler watchdog=new Handler(Looper.getMainLooper());
  private final Runnable safetyCheck=new Runnable(){public void run(){synchronized(TaskStore.class){
+  if(AlarmMute.isMuted(AlarmService.this)){haltForMute(AlarmService.this);return;}
   if(!running)return;
   boolean visible=AlarmOverlay.isAttached()||MainActivity.alarmCardVisible()||AlarmActivity.isVisible();
   if(AlarmAudioPolicy.expired(SystemClock.elapsedRealtime()-sessionStarted,visible)){
@@ -64,7 +76,7 @@ public class AlarmService extends Service {
    TaskStore.change(t,"audioDue",t.optLong("dueAt"));TaskStore.change(t,"audioState",AlarmAudioPolicy.SILENT);TaskStore.put(this,t);AlarmScheduler.cancel(this,t.optString("id"));AlarmDiagnostics.log(this,"audio_silenced",t.optLong("dueAt"),reason);
   }
  }
- @Override public void onCreate(){super.onCreate();nm=getSystemService(NotificationManager.class);ensureChannel(this);overlay=new AlarmOverlay(this);}
+ @Override public void onCreate(){super.onCreate();instance=this;nm=getSystemService(NotificationManager.class);ensureChannel(this);overlay=new AlarmOverlay(this);}
  @Override public int onStartCommand(Intent i,int flags,int startId){synchronized(TaskStore.class){
   try{return handle(i);}catch(Exception e){
    stopSound();running=false;sessionStarted=-1;handling=false;presenting=false;watchdog.removeCallbacks(safetyCheck);
@@ -75,6 +87,11 @@ public class AlarmService extends Service {
  }}
  private int handle(Intent i){
   String action=i==null?"ring":i.getAction();String id=i==null?null:i.getStringExtra("id");
+  if(AlarmMute.isMuted(this)){haltForMute(this);return START_NOT_STICKY;}
+  if("quiet_mode".equals(action)&&TaskStore.scope(this).equals(i.getStringExtra("scope"))){
+   JSONObject t=id==null?null:TaskStore.get(this,id);
+   if(t!=null&&"ringing".equals(t.optString("alarmState"))&&i.getLongExtra("expectedDue",-1)==t.optLong("dueAt")){if(AlarmMute.set(this,true))return START_NOT_STICKY;}
+  }
   if("mute_all".equals(action)&&TaskStore.scope(this).equals(i.getStringExtra("scope"))){
    JSONObject t=id==null?null:TaskStore.get(this,id);
    if(t!=null&&"ringing".equals(t.optString("alarmState"))&&i.getLongExtra("expectedDue",-1)==t.optLong("dueAt"))silenceQueue("user");
@@ -101,6 +118,7 @@ public class AlarmService extends Service {
     }
    }
   }
+  for(JSONObject old:TaskStore.ringing(this))if(AlarmMute.blocks(this,old.optLong("dueAt")))AlarmScheduler.markMuted(this,old);
   List<JSONObject> queue=TaskStore.ringing(this);
   // An interrupted process is allowed to restore the CARD, never replay an already claimed sound.
   boolean orphaned=false;
@@ -166,7 +184,7 @@ public class AlarmService extends Service {
   Intent actions=new Intent(screen).setData(Uri.parse("minddrop://actions/"+id)).putExtra("showActions",true);PendingIntent actionIntent=PendingIntent.getActivity(this,0,actions,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
   String summary=(audible?"MindDrop · הגיע הזמן!":"MindDrop · הצליל כבוי, ממתין לפעולה")+(count>1?" · עוד "+(count-1)+" בתור":"");
   String details=t.optString("details","").trim();
-  Notification.Builder b=new Notification.Builder(this,audible?CHANNEL:VISUAL_CHANNEL).setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle(t.optString("title")).setContentText(summary).setCategory(Notification.CATEGORY_ALARM).setVisibility(Notification.VISIBILITY_PRIVATE).setOngoing(true).setContentIntent(pi).setOnlyAlertOnce(true).addAction(new Notification.Action.Builder(null,"דחה 10 דק׳",control(this,t,"snooze",10)).build()).addAction(new Notification.Action.Builder(null,"בוצע כבר!",control(this,t,"done",0)).build()).addAction(new Notification.Action.Builder(null,"השתק את כולם",control(this,t,"mute_all",0)).build());
+  Notification.Builder b=new Notification.Builder(this,audible?CHANNEL:VISUAL_CHANNEL).setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle(t.optString("title")).setContentText(summary).setCategory(Notification.CATEGORY_ALARM).setVisibility(Notification.VISIBILITY_PRIVATE).setOngoing(true).setContentIntent(pi).setOnlyAlertOnce(true).addAction(new Notification.Action.Builder(null,"דחה 10 דק׳",control(this,t,"snooze",10)).build()).addAction(new Notification.Action.Builder(null,"בוצע כבר!",control(this,t,"done",0)).build()).addAction(new Notification.Action.Builder(null,"מצב שקט",control(this,t,"quiet_mode",0)).build());
   if(audible)b.setFullScreenIntent(pi,true);
   if(Build.VERSION.SDK_INT>=31)b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
   if(!details.isEmpty())b.setStyle(new Notification.BigTextStyle().setBigContentTitle(t.optString("title")).bigText(details).setSummaryText(summary));
@@ -175,6 +193,7 @@ public class AlarmService extends Service {
  // A short, finite local clip is deliberately NOT looped by Android's audio engine.
  // Each repetition requires a live application callback. Even a frozen app cannot ring forever.
  private void startSound(){
+  if(AlarmMute.isMuted(this))return;
   try{
    android.content.res.AssetFileDescriptor fd=getResources().openRawResourceFd(R.raw.alarm_tone);
    player=new MediaPlayer();player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
@@ -182,6 +201,7 @@ public class AlarmService extends Service {
    player.setLooping(false);player.setWakeMode(this,PowerManager.PARTIAL_WAKE_LOCK);
    player.setOnCompletionListener(p->{synchronized(TaskStore.class){
     if(p!=player||!running)return;
+    if(AlarmMute.isMuted(this)){haltForMute(this);return;}
     boolean visible=AlarmOverlay.isAttached()||MainActivity.alarmCardVisible()||AlarmActivity.isVisible();
     if(AlarmAudioPolicy.expired(SystemClock.elapsedRealtime()-sessionStarted,visible)){
      try{silenceQueue(visible?"hard_limit":"no_controls");handle(null);}catch(Exception e){stopSound();running=false;changed(this);}return;
@@ -193,9 +213,10 @@ public class AlarmService extends Service {
   }catch(Exception e){stopSound();}
  }
  private void pulse(){
+  if(AlarmMute.isMuted(this))return;
   try{vibrator=getSystemService(Vibrator.class);if(vibrator!=null&&vibrator.hasVibrator())vibrator.vibrate(VibrationEffect.createWaveform(new long[]{0,450,650,450,850},-1),new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build());}catch(Exception ignored){}
  }
- private void stopSound(){if(player!=null){try{player.stop();}catch(Exception ignored){}player.release();player=null;}if(vibrator!=null){vibrator.cancel();vibrator=null;}}
- @Override public void onDestroy(){watchdog.removeCallbacks(safetyCheck);if(overlay!=null)overlay.destroy();running=false;presenting=false;handling=false;stopSound();super.onDestroy();}
+ private void stopSound(){if(player!=null){MediaPlayer old=player;player=null;try{old.stop();}catch(Exception ignored){}try{old.release();}catch(Exception ignored){}}if(vibrator!=null){try{vibrator.cancel();}catch(Exception ignored){}vibrator=null;}}
+ @Override public void onDestroy(){if(instance==this)instance=null;watchdog.removeCallbacks(safetyCheck);if(overlay!=null)overlay.destroy();running=false;presenting=false;handling=false;stopSound();super.onDestroy();}
  @Override public IBinder onBind(Intent i){return null;}
 }

@@ -37,7 +37,15 @@ public final class AlarmPolicyTest {
   check(!AlarmAudioPolicy.expired(119999,true),"visible alarm still sounds");
   check(AlarmAudioPolicy.expired(120000,true),"hard cutoff even if UI claims visibility");
   check(AlarmAudioPolicy.expired(120000,false),"hard cutoff without controls");
-  System.out.println("Alarm delivery, floating presentation and bounded playback policy: all checks passed");
+  check(AlarmPolicy.quietBlocks(true,due,0),"global mute denies current alarms");
+  check(AlarmPolicy.quietBlocks(true,now+600000,0),"global mute denies future scheduling");
+  check(AlarmPolicy.quietBlocks(false,now,now),"cutoff inclusive, no release backlog");
+  check(AlarmPolicy.quietBlocks(false,now-1,now),"no overdue replay after mute released");
+  check(!AlarmPolicy.quietBlocks(false,now+1,now),"future alarm may resume");
+  check(!AlarmPolicy.quietBlocks(false,due,0),"normal alarm behavior before any mute");
+  check(!AlarmPolicy.acceptableDelivery("muted",due,due,true,false,now),"muted state cannot be retried");
+  check(!AlarmPolicy.recover("muted",due,now,false),"muted row cannot be recovered");
+  System.out.println("Alarm delivery, floating presentation, bounded playback and global quiet policy: all checks passed");
  }
  private static void check(boolean ok,String message){if(!ok)throw new AssertionError(message);}
 }

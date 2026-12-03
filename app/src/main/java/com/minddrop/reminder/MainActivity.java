@@ -77,10 +77,15 @@ public class MainActivity extends Activity{
  private void speech(){Intent i=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_LANGUAGE,"he-IL").putExtra(RecognizerIntent.EXTRA_PROMPT,"מה להזכיר לך?");try{startActivityForResult(i,MIC);}catch(Exception e){web.evaluateJavascript("window.speechError && window.speechError()",null);}}
  @Override protected void onActivityResult(int r,int result,Intent data){super.onActivityResult(r,result,data);if(r==MIC&&result==RESULT_OK&&data!=null){ArrayList<String> a=data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);if(a!=null&&!a.isEmpty())web.evaluateJavascript("window.acceptSpeech && window.acceptSpeech("+JSONObject.quote(a.get(0))+")",null);}}
  public final class Bridge {
+  @JavascriptInterface public boolean globalMute(){return AlarmMute.isMuted(MainActivity.this);}
+  @JavascriptInterface public void setGlobalMute(boolean muted){runOnUiThread(()->{
+   boolean ok=false;try{ok=AlarmMute.set(MainActivity.this,muted);}catch(Exception ignored){}
+   showAlarmCard();if(web!=null)web.evaluateJavascript("window.globalMuteChanged && window.globalMuteChanged("+ok+")",null);
+  });}
   @JavascriptInterface public void playFeedback(String action){
-   if(!Arrays.asList("done","deleted","rescheduled","restored").contains(action))return;
+   if(AlarmMute.isMuted(MainActivity.this)||!Arrays.asList("done","deleted","rescheduled","restored").contains(action))return;
    TaskFeedback.play(MainActivity.this,action);
-   runOnUiThread(()->{if(web!=null)web.performHapticFeedback(Build.VERSION.SDK_INT>=30?("deleted".equals(action)?HapticFeedbackConstants.REJECT:HapticFeedbackConstants.CONFIRM):HapticFeedbackConstants.KEYBOARD_TAP);});
+   runOnUiThread(()->{if(web!=null&&!AlarmMute.isMuted(MainActivity.this))web.performHapticFeedback(Build.VERSION.SDK_INT>=30?("deleted".equals(action)?HapticFeedbackConstants.REJECT:HapticFeedbackConstants.CONFIRM):HapticFeedbackConstants.KEYBOARD_TAP);});
   }
   @JavascriptInterface public String undoLastChange(String id,String who){synchronized(TaskStore.class){try{
    if(!TaskStore.scope(MainActivity.this).equals(who)||!who.equals(undoScope)||undoBefore==null||!id.equals(undoBefore.optString("id"))||SystemClock.elapsedRealtime()>undoUntil)
@@ -90,7 +95,7 @@ public class MainActivity extends Activity{
     return errorJson("המשימה השתנתה מאז הפעולה. לא ניתן לבטל אותה בבטחה.");
    JSONObject restored=new JSONObject(undoBefore.toString());TaskStore.change(restored,"updatedAt",System.currentTimeMillis());
    String beforeState=restored.optString("alarmState");
-   if("open".equals(restored.optString("status"))&&restored.optBoolean("remind")&&Arrays.asList("scheduled","permission","failed","missed","ringing").contains(beforeState))
+   if("open".equals(restored.optString("status"))&&restored.optBoolean("remind")&&Arrays.asList("scheduled","permission","failed","missed","ringing","muted").contains(beforeState))
     AlarmScheduler.schedule(MainActivity.this,restored);
    else{AlarmScheduler.cancel(MainActivity.this,id);TaskStore.put(MainActivity.this,restored);}
    undoBefore=null;undoAfter=null;undoScope=null;
@@ -115,14 +120,14 @@ public class MainActivity extends Activity{
   @JavascriptInterface public void syncTasks(){cloud.sync();}
   @JavascriptInterface public void checkUpdates(){cloud.checkUpdate(true);}
   @JavascriptInterface public void downloadUpdate(){cloud.downloadUpdate();}
-  @JavascriptInterface public String permissions(){JSONObject p=new JSONObject();TaskStore.change(p,"exact",AlarmScheduler.exactAllowed(MainActivity.this));TaskStore.change(p,"notifications",AlarmScheduler.notificationsAllowed(MainActivity.this));TaskStore.change(p,"fullScreen",Build.VERSION.SDK_INT<34||getSystemService(NotificationManager.class).canUseFullScreenIntent());TaskStore.change(p,"alarmVolume",AlarmDiagnostics.alarmVolume(MainActivity.this));TaskStore.change(p,"unrestricted",AlarmDiagnostics.unrestricted(MainActivity.this));TaskStore.change(p,"xiaomi",AlarmDiagnostics.xiaomi());TaskStore.change(p,"overlay",Settings.canDrawOverlays(MainActivity.this));return p.toString();}
+  @JavascriptInterface public String permissions(){JSONObject p=new JSONObject();TaskStore.change(p,"muted",AlarmMute.isMuted(MainActivity.this));TaskStore.change(p,"exact",AlarmScheduler.exactAllowed(MainActivity.this));TaskStore.change(p,"notifications",AlarmScheduler.notificationsAllowed(MainActivity.this));TaskStore.change(p,"fullScreen",Build.VERSION.SDK_INT<34||getSystemService(NotificationManager.class).canUseFullScreenIntent());TaskStore.change(p,"alarmVolume",AlarmDiagnostics.alarmVolume(MainActivity.this));TaskStore.change(p,"unrestricted",AlarmDiagnostics.unrestricted(MainActivity.this));TaskStore.change(p,"xiaomi",AlarmDiagnostics.xiaomi());TaskStore.change(p,"overlay",Settings.canDrawOverlays(MainActivity.this));return p.toString();}
   private JSONArray alarmNames(List<JSONObject> q,List<JSONObject> kept){JSONArray names=new JSONArray();for(JSONObject x:q)names.put(x.optString("title"));for(JSONObject x:kept)names.put(x.optString("title")+" ✓");return names;}
  @JavascriptInterface public String alarmPresentation(){synchronized(TaskStore.class){
-   List<JSONObject> q=TaskStore.ringing(MainActivity.this),kept=OverlayStore.all(MainActivity.this);
+   List<JSONObject> q=AlarmMute.isMuted(MainActivity.this)?Collections.emptyList():TaskStore.ringing(MainActivity.this),kept=AlarmMute.isMuted(MainActivity.this)?Collections.emptyList():OverlayStore.all(MainActivity.this);
    JSONObject p=new JSONObject();TaskStore.change(p,"ringing",q.size());TaskStore.change(p,"retained",kept.size());TaskStore.change(p,"attached",AlarmOverlay.isAttached());TaskStore.change(p,"localAttached",AlarmOverlay.isLocalAttached());TaskStore.change(p,"queueTitles",alarmNames(q,kept));TaskStore.change(p,"card",!q.isEmpty()?q.get(0):!kept.isEmpty()?kept.get(0):null);return p.toString();
   }}
   @JavascriptInterface public void alarmCardAction(String id,String action,int mins,long due,String state,String who){runOnUiThread(()->{
-   if(!TaskStore.scope(MainActivity.this).equals(who)||!Arrays.asList("done","snooze","cancel","dismiss_visual","dismiss_all_visuals","mute_all").contains(action))return;
+   if(!TaskStore.scope(MainActivity.this).equals(who)||!Arrays.asList("done","snooze","cancel","dismiss_visual","dismiss_all_visuals","mute_all","quiet_mode").contains(action))return;
    try{startService(new Intent(MainActivity.this,AlarmService.class).setAction(action).putExtra("id",id).putExtra("scope",who).putExtra("expectedDue",due).putExtra("visualState",state).putExtra("minutes",mins));}catch(Exception ignored){}
   });}
   @JavascriptInterface public String alarmDiagnostics(){return AlarmDiagnostics.events(MainActivity.this);}

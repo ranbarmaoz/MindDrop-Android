@@ -216,10 +216,19 @@ body[data-screen="chat"] .brand small{max-width:100%;overflow:hidden;text-overfl
 .alarm-diagnostics{margin-top:13px;padding:12px;border:1px solid var(--line);border-radius:15px;background:var(--surface-soft)}.alarm-diagnostics summary{font-size:13px;font-weight:700;cursor:pointer}.alarm-event{display:grid;grid-template-columns:1fr auto;gap:6px;padding:8px 0;border-top:1px solid var(--line);font-size:11px}.alarm-event small{grid-column:1/-1;color:var(--muted)}
 
 /* Always available above the chat, including when the native floating window is blocked. */
-.alarm-now{position:fixed;top:78px;left:50%;transform:translateX(-50%);width:calc(100% - 24px);max-width:360px;max-height:calc(100% - 145px);overflow:auto;z-index:70;display:flex;flex-direction:column;gap:7px;padding:14px;background:#1e1933;color:#fff;border:1px solid #aa99ef;border-radius:20px;box-shadow:0 14px 48px #130e3570;overscroll-behavior:contain}
+.alarm-now{position:fixed;top:119px;left:50%;transform:translateX(-50%);width:calc(100% - 24px);max-width:360px;max-height:calc(100% - 145px);overflow:auto;z-index:70;display:flex;flex-direction:column;gap:7px;padding:14px;background:#1e1933;color:#fff;border:1px solid #aa99ef;border-radius:20px;box-shadow:0 14px 48px #130e3570;overscroll-behavior:contain}
 .alarm-now.hidden{display:none}.alarm-now-kicker{font-size:12px;font-weight:650;color:#c7baff}.alarm-now[data-state=done] .alarm-now-kicker,.alarm-now[data-state=snoozed] .alarm-now-kicker{color:#9de8c4}
 .alarm-now-title{font-size:19px;line-height:1.25;overflow-wrap:anywhere}.alarm-now-info{font-size:12px;color:#cec6e9;line-height:1.4}.alarm-now-details{font-size:13px;color:#fff;max-height:95px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 .alarm-now-actions{display:flex;align-items:stretch;gap:5px;margin-top:3px}.alarm-now-actions button{flex:1;min-height:44px;border-radius:10px;padding:6px 3px;font-size:12px;font-weight:650;color:white}.alarm-now-done{background:#246b55}.alarm-now-snooze{background:#6a55d5}.alarm-now-delete{background:#a04155}.alarm-now-neutral{background:#322949}.alarm-now-link{color:#c7baff;background:transparent;align-self:flex-start;font-size:12px;min-height:30px;text-align:right;padding:4px 0}
-@media(max-height:530px){.alarm-now{top:68px;max-height:calc(100% - 183px);padding:10px;gap:4px}}
+@media(max-height:530px){.alarm-now{top:108px;max-height:calc(100% - 183px);padding:10px;gap:4px}}
 
 .alarm-now-mute{min-height:44px;border-radius:12px;background:#322949;color:white;font-weight:650;font-size:13px;width:100%}
+
+.quiet-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:42px;flex-shrink:0;padding:5px 14px;background:var(--surface);border-bottom:1px solid var(--line)}
+.quiet-status{display:flex;align-items:center;gap:6px;min-width:0;font-size:11.5px;font-weight:500;color:var(--muted)}.quiet-status svg{flex:0 0 16px;width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+.quiet-toggle{flex:0 0 auto;display:flex;align-items:center;gap:7px;padding:6px 8px;border-radius:9px;background:var(--surface-soft);color:var(--ink);font-size:12px;font-weight:650;min-height:32px}
+.quiet-track{display:flex;align-items:center;width:30px;height:17px;padding:2px;border-radius:20px;background:#7b8193;direction:ltr}.quiet-track i{display:block;width:13px;height:13px;background:#fff;border-radius:50%;transition:transform .15s}
+.quiet-bar[data-muted=true]{background:var(--amber);border-color:var(--amber-ink)}.quiet-bar[data-muted=true] .quiet-status{color:var(--amber-ink);font-weight:700}
+.quiet-bar[data-muted=true] .quiet-toggle{background:var(--amber-ink);color:var(--surface)}.quiet-toggle[aria-checked=true] .quiet-track{background:#5cae93}.quiet-toggle[aria-checked=true] .quiet-track i{transform:translateX(13px)}
+.alarm-now-quiet{min-height:44px;border-radius:12px;background:#a04155;color:white;font-weight:650;font-size:13px;width:100%}
+@media(max-width:340px){.quiet-bar{padding-inline:8px;gap:5px}.quiet-status{font-size:10.5px}.quiet-toggle{font-size:11px}}

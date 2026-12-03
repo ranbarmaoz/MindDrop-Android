@@ -2,6 +2,8 @@ package com.minddrop.reminder;
 /** Pure decisions shared by the receiver, scheduler and JVM regression tests. */
 final class AlarmPolicy {
  static final long RECENT=2*60*60*1000L, RETRY=90*1000L, GRACE=5000L;
+ // A global quiet period suppresses every delivery. When resumed, no old due time is replayed.
+ static boolean quietBlocks(boolean muted,long due,long resumeCutoff){return muted||(due>0&&due<=resumeCutoff);}
  static boolean eligible(boolean remind,String status,long due){return remind&&"open".equals(status)&&due>0;}
  static boolean unacknowledged(String state){return "scheduled".equals(state)||"ringing".equals(state)||"permission".equals(state)||"failed".equals(state);}
  static boolean acceptableDelivery(String state,long due,long expected,boolean retry,boolean active,long now){

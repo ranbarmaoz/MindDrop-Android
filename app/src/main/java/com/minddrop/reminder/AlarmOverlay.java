@@ -51,6 +51,7 @@ final class AlarmOverlay {
  }
  AlarmOverlay(Context activity,FrameLayout root){app=activity;windowContext=activity;host=root;wm=null;}
  void showCurrent(){
+  if(AlarmMute.isMuted(app)){clear();return;}
   java.util.List<JSONObject> q=TaskStore.ringing(app),kept=OverlayStore.all(app);
   if(!q.isEmpty())update(q.get(0),q.size(),kept.size());else if(!kept.isEmpty())update(kept.get(0),0,kept.size());else clear();
  }
@@ -79,7 +80,7 @@ final class AlarmOverlay {
   if(task!=null&&!error.equals(lastIssue)){lastIssue=error;AlarmDiagnostics.log(app,"overlay_unavailable",task.optLong("dueAt"),error);}
  }
  private void refresh(){
-  if(task==null){detach();return;}
+  if(task==null||AlarmMute.isMuted(app)){detach();return;}
   if(!live()){detach();return;}
   KeyguardManager kg=app.getSystemService(KeyguardManager.class);
   PowerManager pm=app.getSystemService(PowerManager.class);
@@ -94,12 +95,12 @@ final class AlarmOverlay {
    populate();
    int width=Math.max(dp(220),Math.min(dp(360),windowContext.getResources().getDisplayMetrics().widthPixels-dp(24)));
    if(host!=null){
-    FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(width,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);lp.topMargin=dp(78)+offset;
+    FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(width,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);lp.topMargin=dp(116)+offset;
     host.addView(card,lp);card.bringToFront();localAttached=true;AlarmService.changed(app);lastIssue="";AlarmDiagnostics.log(app,"in_app_card_shown",task.optLong("dueAt"),"");return;
    }
    params=new WindowManager.LayoutParams(width,WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,PixelFormat.TRANSLUCENT);
-   params.gravity=Gravity.TOP|Gravity.CENTER_HORIZONTAL;params.y=dp(78)+offset;params.setTitle("MindDrop alarm");
+   params.gravity=Gravity.TOP|Gravity.CENTER_HORIZONTAL;params.y=dp(116)+offset;params.setTitle("MindDrop alarm");
    wm.addView(card,params);attached=true;AlarmService.changed(app);lastIssue="";AlarmDiagnostics.log(app,"overlay_shown",task.optLong("dueAt"),"");
   }catch(Exception e){detach();issue(e.getClass().getSimpleName());}
  }
@@ -124,7 +125,7 @@ final class AlarmOverlay {
    @Override public boolean onTouch(View v,android.view.MotionEvent e){
     switch(e.getActionMasked()){
      case android.view.MotionEvent.ACTION_DOWN:start=e.getRawY();initial=offset;dragging=false;return true;
-     case android.view.MotionEvent.ACTION_MOVE:if(Math.abs(e.getRawY()-start)>dp(5))dragging=true;if(dragging&&params!=null&&card!=null&&host==null){int max=Math.max(0,windowContext.getResources().getDisplayMetrics().heightPixels-card.getHeight()-dp(135));offset=Math.max(-dp(55),Math.min(max,initial+Math.round(e.getRawY()-start)));params.y=dp(78)+offset;try{wm.updateViewLayout(card,params);}catch(Exception ignored){}}return true;
+     case android.view.MotionEvent.ACTION_MOVE:if(Math.abs(e.getRawY()-start)>dp(5))dragging=true;if(dragging&&params!=null&&card!=null&&host==null){int max=Math.max(0,windowContext.getResources().getDisplayMetrics().heightPixels-card.getHeight()-dp(135));offset=Math.max(-dp(55),Math.min(max,initial+Math.round(e.getRawY()-start)));params.y=dp(116)+offset;try{wm.updateViewLayout(card,params);}catch(Exception ignored){}}return true;
      case android.view.MotionEvent.ACTION_UP:if(!dragging)v.performClick();return true;
      case android.view.MotionEvent.ACTION_CANCEL:return true;
     }return false;
@@ -134,7 +135,7 @@ final class AlarmOverlay {
   TextView title=text(task.optString("title"),19,INK,true);title.setMaxLines(2);title.setEllipsize(TextUtils.TruncateAt.END);add(card,title,7);
   String summary=handled?("done".equals(visualState)?"✓ סומנה כבוצעה":"◷ נדחתה עד "+new SimpleDateFormat("HH:mm",Locale.US).format(new Date(task.optLong("nextAt")))):(waiting>1?(waiting-1)+" תזכורות נוספות ממתינות":"ממתינה להחלטה שלך");
   add(card,text(when+" · "+summary,12,MUTED,false),5);
-  if(!handled&&!silent){Button mute=button("השתק את כל הצלצולים",PANEL,()->act("mute_all",0));add(card,mute,7);}
+  if(!handled){LinearLayout quiet=row();if(!silent)item(quiet,button("השתק צלצולים",PANEL,()->act("mute_all",0)));item(quiet,button("מצב שקט",RED,()->act("quiet_mode",0)));add(card,quiet,7);}
   java.util.ArrayList<String> otherNames=new java.util.ArrayList<>();
   for(JSONObject x:TaskStore.ringing(app))if(!x.optString("id").equals(task.optString("id")))otherNames.add(x.optString("title"));
   for(JSONObject x:OverlayStore.all(app))if(!x.optString("id").equals(task.optString("id")))otherNames.add(x.optString("title")+" ✓");
