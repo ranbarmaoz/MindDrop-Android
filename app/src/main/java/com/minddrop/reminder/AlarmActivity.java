@@ -16,11 +16,17 @@ import java.util.*;
 public class AlarmActivity extends Activity {
  private static final int BG=0xFF151D30,PANEL=0xFF263148,INK=0xFFFFFFFF,MUTED=0xFFCCC6F0,ACCENT=0xFF6558DB,GREEN=0xFF246B55;
  private final Handler h=new Handler(Looper.getMainLooper());
+ private static volatile boolean visible;static boolean isVisible(){return visible;}
+ private final BroadcastReceiver changes=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){if(!isFinishing())render();}};
  private String id;private boolean expanded,actionMenuRequested,actionsOpen;
  @Override public void onCreate(Bundle b){super.onCreate(b);setShowWhenLocked(true);setTurnScreenOn(true);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);if(Build.VERSION.SDK_INT>=30){getWindow().setDecorFitsSystemWindows(false);getWindow().setStatusBarColor(Color.TRANSPARENT);getWindow().setNavigationBarColor(Color.TRANSPARENT);getWindow().setNavigationBarContrastEnforced(false);WindowInsetsController c=getWindow().getInsetsController();if(c!=null)c.setSystemBarsAppearance(0,WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);}actionMenuRequested=getIntent().getBooleanExtra("showActions",false)||(b!=null&&b.getBoolean("actionsOpen",false));render();}
  @Override protected void onSaveInstanceState(Bundle b){b.putBoolean("actionsOpen",actionsOpen);super.onSaveInstanceState(b);}
  @Override public void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);actionMenuRequested=i.getBooleanExtra("showActions",false);render();}
+ @Override protected void onStart(){super.onStart();if(Build.VERSION.SDK_INT>=33)registerReceiver(changes,new IntentFilter(AlarmService.PRESENTATION_CHANGED),Context.RECEIVER_NOT_EXPORTED);else registerReceiver(changes,new IntentFilter(AlarmService.PRESENTATION_CHANGED));}
+ @Override protected void onStop(){try{unregisterReceiver(changes);}catch(Exception ignored){}visible=false;super.onStop();}
  @Override protected void onResume(){super.onResume();render();}
+ @Override protected void onPause(){visible=false;super.onPause();}
+
  private int dp(float n){return (int)(n*getResources().getDisplayMetrics().density);}
  private TextView text(String s,int size,int color,boolean bold){TextView v=new TextView(this);v.setText(s);v.setTextSize(size);v.setTextColor(color);v.setGravity(Gravity.CENTER);v.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);if(bold)v.setTypeface(Typeface.DEFAULT,Typeface.BOLD);v.setLineSpacing(dp(3),1.05f);return v;}
  private GradientDrawable bg(int color,int radius){GradientDrawable g=new GradientDrawable();g.setColor(color);g.setCornerRadius(dp(radius));return g;}
@@ -30,14 +36,22 @@ public class AlarmActivity extends Activity {
  }
  private JSONObject current(){JSONObject t=id==null?null:TaskStore.get(this,id);return t!=null&&"ringing".equals(t.optString("alarmState"))?t:null;}
  private void render(){
-  List<JSONObject> q=TaskStore.ringing(this);if(q.isEmpty()){finish();return;}
+  try{renderInternal();}catch(Exception e){
+   visible=false;AlarmDiagnostics.log(this,"alarm_screen_failed",0,e.getClass().getSimpleName());
+   try{startActivity(new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP));}catch(Exception ignored){}finish();
+  }
+ }
+ private void renderInternal(){
+  List<JSONObject> q=TaskStore.ringing(this);if(q.isEmpty()){visible=false;finish();return;}
   JSONObject t=q.get(0);String next=t.optString("id");if(!next.equals(id)){expanded=false;actionsOpen=false;}id=next;if(actionMenuRequested){actionsOpen=true;actionMenuRequested=false;}long due=t.optLong("dueAt",System.currentTimeMillis());Date date=new Date(due);
   LinearLayout r=new LinearLayout(this);r.setOrientation(LinearLayout.VERTICAL);r.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);r.setGravity(Gravity.CENTER);r.setPadding(dp(20),dp(24),dp(20),dp(22));r.setBackgroundColor(BG);
-  TextView label=text("MINDDROP  •  הגיע הזמן",13,0xFFBDB2FF,true);add(r,label,0);
+  boolean silent=AlarmAudioPolicy.SILENT.equals(TaskStore.audioState(t));
+  TextView label=text(silent?"MINDDROP  •  הצליל כבוי, ממתין לפעולה":"MINDDROP  •  הגיע הזמן",13,0xFFBDB2FF,true);add(r,label,0);
   add(r,text(new SimpleDateFormat("HH:mm",Locale.US).format(date),55,INK,true),10);
   add(r,text(new SimpleDateFormat("EEEE, dd.MM.yyyy",new Locale("he","IL")).format(date),15,MUTED,false),0);
   TextView title=text(t.optString("title"),27,INK,true);add(r,title,14);
-  if(q.size()>1)add(r,text((q.size()-1)+" התראות נוספות מחכות",13,MUTED,false),7);
+  if(q.size()>1){java.util.ArrayList<String> names=new java.util.ArrayList<>();for(int n=1;n<Math.min(q.size(),4);n++)names.add(q.get(n).optString("title"));add(r,text("נוספות: "+android.text.TextUtils.join(" · ",names),13,MUTED,false),7);}
+  if(!silent)button(r,"השתק את כל הצלצולים",PANEL,INK,16,()->act("mute_all",0,0));
   LinearLayout detail=new LinearLayout(this);detail.setOrientation(LinearLayout.VERTICAL);detail.setBackground(bg(PANEL,18));detail.setPadding(dp(12),dp(2),dp(12),dp(4));add(r,detail,18);
   String details=t.optString("details","").trim();
   TextView paragraph=text(details.isEmpty()?"לא נשמר פירוט למשימה הישנה הזאת. אפשר להוסיף אותו בעריכה.":details,16,INK,false);paragraph.setGravity(Gravity.START);paragraph.setPadding(dp(5),dp(3),dp(5),dp(12));paragraph.setTextIsSelectable(true);
@@ -56,10 +70,10 @@ public class AlarmActivity extends Activity {
    button(r,"✓   בוצע כבר!",GREEN,INK,19,()->act("done",0,0));
    button(r,"◷   דחה את התזכורת",PANEL,INK,18,this::showSnooze);
    button(r,"⚡   Action Item",ACCENT,INK,18,this::showActions);
-   add(r,text("הצלצול נשאר פעיל עד שתבחר בוצע, דחייה או ביטול.",13,MUTED,false),11);
+   add(r,text(silent?"המשימה נשארה פתוחה עד שתבחר פעולה.":"הצלצול ייפסק בבחירת פעולה או בהפעלת מנגנון הבטיחות.",13,MUTED,false),11);
    button(r,"בטל את התזכורת",BG,0xFFFFADB7,14,()->new AlertDialog.Builder(this).setTitle("לבטל את התזכורת?").setMessage("המשימה תישאר ברשימה, ללא צלצול.").setNegativeButton("חזור",null).setPositiveButton("בטל תזכורת",(d,w)->act("cancel",0,0)).show());
   }
-  ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(BG);scroll.addView(r,new ScrollView.LayoutParams(-1,-2));if(Build.VERSION.SDK_INT>=30){scroll.setOnApplyWindowInsetsListener((v,insets)->{android.graphics.Insets safe=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());v.setPadding(safe.left,safe.top,safe.right,safe.bottom);return WindowInsets.CONSUMED;});}setContentView(scroll);scroll.requestApplyInsets();
+  ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(BG);scroll.addView(r,new ScrollView.LayoutParams(-1,-2));if(Build.VERSION.SDK_INT>=30){scroll.setOnApplyWindowInsetsListener((v,insets)->{android.graphics.Insets safe=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());v.setPadding(safe.left,safe.top,safe.right,safe.bottom);return WindowInsets.CONSUMED;});}setContentView(scroll);scroll.requestApplyInsets();visible=true;AlarmDiagnostics.log(this,"alarm_screen_shown",due,"");
 
  }
  @Override public void onBackPressed(){if(actionsOpen){actionsOpen=false;render();}else super.onBackPressed();}
@@ -109,8 +123,8 @@ public class AlarmActivity extends Activity {
    try{startActivity(next);actAndLeave("snooze");}catch(Exception e){Toast.makeText(this,"לא ניתן לפתוח את הצ'אט",Toast.LENGTH_LONG).show();}
   });
  }
- private void actAndLeave(String action){if(current()==null){finish();return;}startService(new Intent(this,AlarmService.class).setAction(action).putExtra("id",id).putExtra("minutes",5));finish();}
- private void act(String action,int minutes,long at){if(current()==null){render();return;}String target=id;Intent i=new Intent(this,AlarmService.class).setAction(action).putExtra("id",target).putExtra("minutes",minutes).putExtra("at",at);startService(i);h.postDelayed(()->{
+ private void actAndLeave(String action){if(current()==null){finish();return;}startService(new Intent(this,AlarmService.class).setAction(action).putExtra("id",id).putExtra("scope",TaskStore.scope(this)).putExtra("expectedDue",current().optLong("dueAt")).putExtra("minutes",5));finish();}
+ private void act(String action,int minutes,long at){if(current()==null){render();return;}String target=id;Intent i=new Intent(this,AlarmService.class).setAction(action).putExtra("id",target).putExtra("scope",TaskStore.scope(this)).putExtra("expectedDue",current().optLong("dueAt")).putExtra("minutes",minutes).putExtra("at",at);startService(i);h.postDelayed(()->{
   if("snooze".equals(action)||"reschedule".equals(action)){JSONObject t=TaskStore.get(this,target);if(t!=null&&!"scheduled".equals(t.optString("alarmState")))Toast.makeText(this,"המועד נשמר אך הצלצול לא תוזמן. בדוק הרשאות.",Toast.LENGTH_LONG).show();}
   if("done".equals(action)){JSONObject t=TaskStore.get(this,target);if(t!=null&&"done".equals(t.optString("status"))){Toast.makeText(this,"✓ המשימה סומנה כבוצעה",Toast.LENGTH_SHORT).show();}}
   render();},250);}

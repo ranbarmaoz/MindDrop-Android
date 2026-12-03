@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id), native=window.MindDropNative;
 const cats={work:{name:"עבודה",icon:'<rect x="3" y="7" width="18" height="13" rx="3"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18"/>'},home:{name:"בית ומשפחה",icon:'<path d="m3 11 9-8 9 8M5 10v10h14V10M10 20v-6h4v6"/>'},study:{name:"לימודים",icon:'<path d="M12 6C9 3 5 3 3 4v15c3-1 6 0 9 2 3-2 6-3 9-2V4c-3-1-6 0-9 2ZM12 6v15"/>'},recovery:{name:"החלמה",icon:'<path d="M12 20 4.7 12.6a5 5 0 0 1 7.3-6.8 5 5 0 0 1 7.3 6.8Z"/>'},personal:{name:"אישי",icon:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>'},idea:{name:"רעיונות",icon:'<path d="M9 18h6M10 21h4M8 14a6 6 0 1 1 8 0l-1 2H9Z"/>'},other:{name:"אחר",icon:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'}};
 const priorities={urgent:"דחוף וחשוב",important:"חשוב אבל לא דחוף",low:"לא קריטי"};
 const statusNames={scheduled:"צלצול מתוזמן",ringing:"מצלצל כעת",stopped:"הצלצול נעצר",cancelled:"התזכורת בוטלה",permission:"נדרשת הרשאה להפעלת צלצול",failed:"הצלצול לא תוזמן",missed:"מועד הצלצול חלף",none:"לא הוגדר צלצול"};
-function getCloud(){try{return native?.accountState?JSON.parse(native.accountState()):{scope:"guest",signedIn:false,version:"3.3",guestCount:0}}catch{return {scope:"guest",signedIn:false,version:"3.3",guestCount:0}}}
+function getCloud(){try{return native?.accountState?JSON.parse(native.accountState()):{scope:"guest",signedIn:false,version:"3.4",guestCount:0}}catch{return {scope:"guest",signedIn:false,version:"3.4",guestCount:0}}}
 let cloud=getCloud(),scope=cloud.scope||"guest",importPending=false;
 const scoped=(key,who=scope)=>who==="guest"?key:who+"."+key;
 const safe=(key,def,who=scope)=>{try{return JSON.parse(localStorage.getItem(scoped(key,who))||"null")??def}catch{return def}};
@@ -146,7 +146,12 @@ function send(text){text=(text||"").trim();if(!text)return;if(aiRequest){tell("�
  const at=new Date(),req={id:String(Date.now())+"-"+(++aiSequence),scope,text,at,pending:pending?JSON.parse(JSON.stringify(pending)):null,started:performance.now(),minDelay:aiEnabled?500:0,model:false};
  aiRequest=req;addMessage({role:"user",text});renderAi();
  try{
-  const query=MindTaskQuery.recognize(text);
+  const normalized=MindParser.normalize(text).replace(/[.!?]+$/,"").trim();
+  const stated=normalized.match(/^(?:היי[, ]+)?(?:קוראים לי|שמי)\s+([א-תA-Za-z][א-תA-Za-z'״׳ -]{0,47})$/);
+  const asking=/^(?:היי[, ]+)?(?:את[ה]? (?:זוכר(?:ת)?|יודע(?:ת)?) )?(?:איך קוראים לי|מה השם שלי|מה שמי)$/.test(normalized);
+  if(stated||asking){finishRequest(req,()=>{if(stated){persist("minddrop.name",stated[1]);addMessage({role:"bot",text:"נעים להכיר, "+stated[1]+"! אזכור את השם בחשבון הזה במכשיר."})}else{const name=safe("minddrop.name","");addMessage({role:"bot",text:name?"קוראים לך "+name+".":"עוד לא סיפרת לי איך קוראים לך. אפשר לכתוב ׳קוראים לי ...׳."})}});return}
+  const prior=messages.slice(0,-1).reverse().find(m=>m.role==="bot");
+  const query=MindTaskQuery.recognize(text,req.pending?null:prior?.taskQuery);
   if(query){finishRequest(req,()=>processResult({kind:"query",pending:req.pending,query}));return}
   req.basic=MindConversation.advance(text,at,req.pending);
   if(aiEnabled&&aiState.status==="ready"&&!aiState.busy&&native?.aiAsk&&MindAi.routeModel(text,req.pending,req.basic,aiPreference)){
@@ -179,7 +184,7 @@ function processResult(parsed){try{
   if(getCloud().scope!==scope)throw Error("החשבון השתנה. שאל שוב.");
   const live=native?JSON.parse(native.tasks()):safe("minddrop.preview",[]);
   if(!Array.isArray(live)||getCloud().scope!==scope)throw Error("לא ניתן לקרוא את רשימת המשימות כרגע.");
-  addMessage({role:"bot",text:MindTaskQuery.answer(parsed.query,live,new Date())});return;
+  addMessage({role:"bot",text:MindTaskQuery.answer(parsed.query,live,new Date()),taskQuery:parsed.query.unsupported?MindTaskQuery.validate({action:"count"}):MindTaskQuery.validate(parsed.query)});return;
  }
  if(parsed.kind==="reply"){addMessage({role:"bot",text:parsed.text});return}
  if(parsed.kind==="commit"){
@@ -287,27 +292,63 @@ function renderAlarmDiagnostics(){
  const list=$("alarmDiagnosticEvents");list.replaceChildren();
  if(!native?.alarmDiagnostics){list.append(node("p","subtle fine","אבחון זמין בגרסה המעודכנת באנדרואיד."));return}
  try{
-  const events=JSON.parse(native.alarmDiagnostics()),labels={scheduled:"תוזמן",received:"Android הפעיל את הצלצול",recovered:"ניסיון שחזור",sound_started:"הצליל התחיל",sound_failed:"הצליל נכשל",service_failed:"הפעלת רקע נכשלה",fallback_notification:"נשלחה התראת גיבוי",notification_failed:"התראת גיבוי נכשלה",retry_failed:"תזמון גיבוי נכשל",schedule_failed:"תזמון נכשל",permission:"הרשאה חסרה",snoozed:"נדחה",snooze_failed:"הדחייה נכשלה",done:"בוצע",cancel:"בוטל"};
+  const events=JSON.parse(native.alarmDiagnostics()),labels={scheduled:"תוזמן",received:"Android הפעיל את הצלצול",recovered:"ניסיון שחזור",sound_started:"הצליל התחיל",overlay_shown:"חלון צף נוסף למסך",in_app_card_shown:"כרטיס בתוך האפליקציה הוצג",alarm_screen_shown:"מסך צלצול הוצג",alarm_screen_failed:"פתיחת מסך צלצול נכשלה",audio_silenced:"מנגנון בטיחות / השתקה עצר את הצליל",overlay_unavailable:"חלון צף לא זמין",sound_failed:"הצליל נכשל",service_failed:"הפעלת רקע נכשלה",fallback_notification:"נשלחה התראת גיבוי",notification_failed:"התראת גיבוי נכשלה",retry_failed:"תזמון גיבוי נכשל",schedule_failed:"תזמון נכשל",permission:"הרשאה חסרה",snoozed:"נדחה",snooze_failed:"הדחייה נכשלה",done:"בוצע",cancel:"בוטל"};
   if(!events.length)list.append(node("p","subtle fine","עדיין אין אירועים. נסה את בדיקת הצלצול."));
   for(const e of events.slice(0,15)){const r=node("div","alarm-event");r.append(node("strong","",labels[e.event]||e.event),node("span","",new Date(e.at).toLocaleString("he-IL",{day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit"})));if(e.due&&["received","recovered","sound_started"].includes(e.event))r.append(node("small","", "איחור: "+Math.max(0,Math.round((e.at-e.due)/1000))+" שניות"));if(e.error)r.append(node("small","",e.error));list.append(r)}
  }catch{list.append(node("p","subtle fine","לא ניתן לקרוא את יומן האבחון."))}
 }
+// The local alarm presentation is independent of the chat, its model, and cloud sync.
+let alarmNowKey="",alarmNowMode="",alarmNowExpanded=false,alarmNowSignature="";
+function renderAlarmPresentation(force=false){
+ const box=$("alarmNow");
+ if(!native?.alarmPresentation||!box)return;
+ let p;try{p=JSON.parse(native.alarmPresentation())}catch{return}
+ const card=p.card;
+ if(!card||!card.id||p.localAttached){box.classList.add("hidden");box.replaceChildren();alarmNowKey="";alarmNowSignature="";return}
+ const state=card.visualState||"ringing",handled=state==="done"||state==="snoozed",silent=!handled&&card.audioState==="silent",key=scope+"|"+card.id+"|"+card.dueAt+"|"+state;
+ if(key!==alarmNowKey){alarmNowKey=key;alarmNowMode="";alarmNowExpanded=false}
+ const signature=JSON.stringify([p.ringing,p.retained,p.queueTitles,card,alarmNowMode,alarmNowExpanded]);
+ if(!force&&signature===alarmNowSignature)return;
+ alarmNowSignature=signature;
+ const act=(action,mins=0)=>{try{native.alarmCardAction(card.id,action,mins,Number(card.dueAt),state,scope)}catch{tell("לא ניתן לבצע את הפעולה. פתח את מסך הצלצול.")}};
+ const mode=m=>{alarmNowMode=m;renderAlarmPresentation(true)};
+ box.replaceChildren();box.classList.remove("hidden");box.dataset.state=state;
+ box.append(node("div","alarm-now-kicker",handled?"✓ התראה ממתינה להסרה":silent?"● תזכורת ממתינה · הצליל כבוי":"● תזכורת מצלצלת עכשיו"),
+ node("strong","alarm-now-title",card.title||"תזכורת"));
+ const time=new Date(Number(card.dueAt)).toLocaleTimeString("he-IL",{hour:"2-digit",minute:"2-digit"});
+ const desc=handled?(state==="done"?"סומנה כבוצעה":"נדחתה עד "+new Date(Number(card.nextAt)).toLocaleTimeString("he-IL",{hour:"2-digit",minute:"2-digit"})):silent?"הצליל הופסק; המשימה עדיין מחכה לטיפול":"הצלצול ממתין לבחירה שלך";
+ box.append(node("div","alarm-now-info",time+" · "+desc));
+ if(!handled&&!silent)box.append(button("השתק את כל הצלצולים","alarm-now-mute",()=>act("mute_all")));
+ const names=Array.isArray(p.queueTitles)?p.queueTitles.slice(1,4):[];if(names.length)box.append(node("small","alarm-now-info","נוספות: "+names.join(" · ")));
+ if(p.ringing>1&&!names.length)box.append(node("small","alarm-now-info",(p.ringing-1)+" תזכורות נוספות מחכות בתור"));
+ const other=Number(p.retained||0)-(handled?1:0);if(other>0)box.append(node("small","alarm-now-info",other+" כרטיסים נוספים מחכים להסרה"));
+ if(card.actionError)box.append(node("p","alarm-now-info",card.actionError));
+ if(card.details){box.append(button(alarmNowExpanded?"הסתר פירוט":"הצג פירוט","alarm-now-link",()=>{alarmNowExpanded=!alarmNowExpanded;renderAlarmPresentation(true)}));if(alarmNowExpanded)box.append(node("p","alarm-now-details",card.details))}
+ const row=node("div","alarm-now-actions");
+ if(handled){row.append(button("הסר מהמסך","alarm-now-neutral",()=>act("dismiss_visual")));box.append(row,node("small","alarm-now-info","יישאר כאן עד שתסיר אותו ידנית."));}
+ else if(alarmNowMode==="snooze"){for(const m of [5,10,30])row.append(button(m+" דק׳","alarm-now-snooze",()=>act("snooze",m)));row.append(button("חזרה","alarm-now-neutral",()=>mode("")));box.append(node("div","alarm-now-info","מתי להזכיר שוב?"),row);}
+ else if(alarmNowMode==="delete"){row.append(button("מחק התראה","alarm-now-delete",()=>act("cancel")),button("חזרה","alarm-now-neutral",()=>mode("")));box.append(node("div","alarm-now-info","להסיר את הצלצול? המשימה תישאר ברשימה."),row);}
+ else{row.append(button("✓ בוצע","alarm-now-done",()=>act("done")),button("דחייה","alarm-now-snooze",()=>mode("snooze")),button("מחק התראה","alarm-now-delete",()=>mode("delete")));box.append(row);if(native.openRinging)box.append(button("פרטים ו-Action Item ↗","alarm-now-link",()=>native.openRinging()))}
+}
+window.alarmPresentationChanged=()=>{refresh()};
 function renderPermissions(){
  const banner=$("permissionBanner");banner.replaceChildren();const ringing=tasks.filter(t=>t.status==="open"&&t.alarmState==="ringing");
- const warnings=[];if(!permissions.exact)warnings.push("תזמון מדויק");if(!permissions.notifications)warnings.push("התראות");if(!permissions.fullScreen)warnings.push("מסך נעול");if(permissions.alarmVolume===0)warnings.push("עוצמת שעון מעורר על אפס");
+ const warnings=[];if(!permissions.exact)warnings.push("תזמון מדויק");if(!permissions.notifications)warnings.push("התראות");if(!permissions.fullScreen)warnings.push("מסך נעול");if(permissions.overlay===false)warnings.push("חלון צף");if(permissions.alarmVolume===0)warnings.push("עוצמת שעון מעורר על אפס");
  if(!native){banner.classList.remove("hidden");banner.append(node("span","","מצב הדגמה בלבד. האתר אינו יכול להפעיל שעון מעורר בטלפון."))}
- else if(ringing.length&&native.openRinging){banner.classList.remove("hidden");banner.append(node("span","",ringing.length+" תזכורות ממתינות לפעולה."),button("פתח צלצול","",()=>native.openRinging()))}
+ else if(ringing.length&&native.openRinging&&!native.alarmPresentation){banner.classList.remove("hidden");banner.append(node("span","",ringing[0].title+(ringing.length>1?" · ועוד "+(ringing.length-1):"")+" · מצלצלת כעת"),button("פתח צלצול","",()=>native.openRinging()))}
  else if(warnings.length){banner.classList.remove("hidden");banner.append(node("span","","יש לבדוק: "+warnings.join(" · ")),button("הגדרות צלצול","",showSetup))}
  else banner.classList.add("hidden");
  const box=$("setupStatus");box.replaceChildren();const checks=[["תזמונים מדויקים",permissions.exact],["הצגת התראות",permissions.notifications],["הצגה במסך נעול",permissions.fullScreen]];
+ if(typeof permissions.overlay==="boolean")checks.push(["חלון צף מעל אפליקציות",permissions.overlay]);
+ $("overlayHelp").classList.toggle("hidden",permissions.overlay!==false||!native?.requestOverlayPermission);
  if(typeof permissions.alarmVolume==="number"&&permissions.alarmVolume>=0)checks.push(["עוצמת שעון מעורר",permissions.alarmVolume>0]);
  for(const [label,ok]of checks){const r=node("div","setup-row");r.append(node("span","",label),node("span",ok?"ok":"no",ok?"תקין":"נדרש טיפול"));box.append(r)}
- $("allow").disabled=!native||(permissions.exact&&permissions.notifications&&permissions.fullScreen);
+ $("allow").disabled=!native||(permissions.exact&&permissions.notifications&&permissions.fullScreen&&permissions.overlay!==false);
  $("tryAlarm").disabled=!native||!permissions.exact;
  $("xiaomiHelp").classList.toggle("hidden",!permissions.xiaomi);renderAlarmDiagnostics();
 }
 function showSetup(){readTasks();renderPermissions();cloud=getCloud();renderCloud();if(!$("setup").open)$("setup").showModal()}
-function refresh(){readTasks();renderPermissions();renderOverview();renderTimeline();renderChat();if(current==="cleanup")renderCleanup()}
+function refresh(){readTasks();renderPermissions();renderAlarmPresentation();renderOverview();renderTimeline();renderChat();if(current==="cleanup")renderCleanup()}
 function renderCloud(){
  const signed=!!cloud.signedIn&&scope!=="guest";
  $("accountLabel").textContent=signed?cloud.email:"חשבון אישי";
@@ -317,7 +358,7 @@ function renderCloud(){
  $("importLocal").classList.toggle("hidden",!signed||!cloud.guestCount);
  $("signedOut").classList.toggle("hidden",signed);$("signedIn").classList.toggle("hidden",!signed);
  $("signedInEmail").textContent=cloud.email||"";$("syncDetail").textContent=cloud.syncStatus||"";
- $("installedVersion").textContent=cloud.version||"3.2";
+ $("installedVersion").textContent=cloud.version||"3.4";
  $("accountNotice").textContent=cloud.notice||"";$("cloudNotice").textContent=cloud.notice||"";
  $("loginButton").disabled=!!cloud.busy||!native?.accountLogin;$("signupButton").disabled=$("loginButton").disabled;
  $("logoutButton").disabled=!!cloud.busy;$("checkUpdates").disabled=!!cloud.busy||!native?.checkUpdates;
@@ -378,7 +419,7 @@ $("aiToggle").onclick=()=>{
 $("aiAction").onclick=aiButton;$("aiSettingsAction").onclick=aiButton;
 $("aiLater").onclick=()=>$("aiSetup").close();
 $("aiDownloadStart").onclick=()=>{try{aiState=JSON.parse(native.aiDownload());$("aiSetup").close();renderAi();if(aiState.status==="error")tell(aiState.message)}catch{tell("לא ניתן להתחיל את ההורדה.")}};
-$("deviceAlarmSettings").onclick=()=>native?.openDeviceSettings?.();$("settings").onclick=showSetup;$("closeSetup").onclick=()=>$("setup").close();$("allow").onclick=()=>native?.requestSetup();
+$("enableOverlay").onclick=()=>native?.requestOverlayPermission?.();$("deviceAlarmSettings").onclick=()=>native?.openDeviceSettings?.();$("settings").onclick=showSetup;$("closeSetup").onclick=()=>$("setup").close();$("allow").onclick=()=>native?.requestSetup();
 $("tryAlarm").onclick=()=>{try{const t=save({title:"בדיקת צלצול MindDrop",details:"בדיקה של הצלצול ומסך התזכורת במכשיר.",category:"other",priority:"urgent",dueAt:Date.now()+30000,remind:true,status:"open"});refresh();$("setup").close();tell(t.alarmState==="scheduled"?"נקבע צלצול בעוד 30 שניות. נעל את המסך.":statusNames[t.alarmState]||"הצלצול לא תוזמן")}catch(e){tell(e.message)}};
 $("mode").value=mode;$("mode").onchange=()=>{mode=$("mode").value;persist("minddrop.mode",mode);renderOverview()};
 options($("filterCategory"),cats,"כל הקטגוריות");options($("filterPriority"),priorities,"כל העדיפויות");options($("editCategory"),cats);options($("editPriority"),priorities);
@@ -394,7 +435,7 @@ $("confirmDelete").onclick=async()=>{const target=deleteTarget,t=tasks.find(x=>x
  await remove(target);if(scope!==who)return;messages=messages.filter(m=>m.taskId!==target);persist("minddrop.chat",messages);
  if(session&&session===cleanupSession)MindCleanup.decide(session,target,"deleted");rememberUiUndo(t,"deleted",chat,session);$("deleteConfirm").close();if($("editor").open)$("editor").close();refresh();tell("המשימה נמחקה והצלצול בוטל");actionFeedback("deleted",t.title)
  }catch(e){if(scope!==who)return;$("deleteError").textContent=e.message;$("confirmDelete").disabled=false;$("cancelDelete").disabled=false}};
-refresh();renderCloud();pollAi();setInterval(pollAi,1500);
+refresh();renderCloud();pollAi();setInterval(pollAi,1500);setInterval(renderAlarmPresentation,1500);
 if(native?.accountState&&!cloud.signedIn){try{if(!localStorage.getItem("minddrop.accountIntroShown")){localStorage.setItem("minddrop.accountIntroShown","1");$("accountDialog").showModal()}}catch{}}
 setInterval(()=>{if(current==="overview")renderOverview();if(current==="timeline")renderTimeline()},60000);
 })();

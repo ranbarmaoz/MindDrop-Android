@@ -6,10 +6,12 @@ public class AlarmReceiver extends BroadcastReceiver {
   String id=i.getStringExtra("id"),who=i.getStringExtra("scope");
   if(id==null||!TaskStore.scope(c).equals(who))return;
   JSONObject t=TaskStore.get(c,id);if(t==null)return;long due=t.optLong("dueAt");boolean retry=i.getBooleanExtra("retry",false);
-  if(retry&&"ringing".equals(t.optString("alarmState"))&&due==i.getLongExtra("at",-1)&&AlarmService.active()){AlarmScheduler.retry(c,t,System.currentTimeMillis()+5*60*1000L);return;}
+  if(retry&&"ringing".equals(t.optString("alarmState"))&&due==i.getLongExtra("at",-1)&&AlarmService.active())return;
+  boolean first=!"ringing".equals(t.optString("alarmState"));
   if(!AlarmPolicy.eligible(t.optBoolean("remind"),t.optString("status"),due)||!AlarmPolicy.acceptableDelivery(t.optString("alarmState"),due,i.getLongExtra("at",-1),retry,AlarmService.active(),System.currentTimeMillis()))return;
   AlarmDiagnostics.log(c,retry?"recovered":"received",due,"");
-  TaskStore.change(t,"alarmState","ringing");TaskStore.put(c,t);
+  if(first){TaskStore.change(t,"audioDue",due);TaskStore.change(t,"audioState",AlarmAudioPolicy.PENDING);}
+  TaskStore.change(t,"alarmState","ringing");TaskStore.put(c,t);AlarmService.changed(c);
   // Keep a backup pending if the process dies before foreground playback starts.
   AlarmScheduler.retry(c,t,System.currentTimeMillis()+AlarmPolicy.RETRY);
   try{c.startForegroundService(new Intent(c,AlarmService.class).putExtra("id",id).setAction("ring"));}

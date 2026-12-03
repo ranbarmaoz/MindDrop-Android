@@ -25,7 +25,7 @@ final class AlarmScheduler {
   catch(Exception e){AlarmDiagnostics.log(c,"retry_failed",t.optLong("dueAt"),e.getClass().getSimpleName());return false;}
  }
  static JSONObject schedule(Context c,JSONObject t){synchronized(TaskStore.class){
-  String id=t.optString("id");long at=t.optLong("dueAt",0);cancel(c,id);
+  String id=t.optString("id");long at=t.optLong("dueAt",0);cancel(c,id);t.remove("audioDue");t.remove("audioState");t.remove("actionError");
   if(!AlarmPolicy.eligible(t.optBoolean("remind"),t.optString("status"),at)){TaskStore.change(t,"alarmState","none");TaskStore.put(c,t);return t;}
   if(at<=System.currentTimeMillis()){TaskStore.change(t,"alarmState","missed");TaskStore.put(c,t);return t;}
   if(!exactAllowed(c)){TaskStore.change(t,"alarmState","permission");TaskStore.put(c,t);AlarmDiagnostics.log(c,"permission",at,"exact");return t;}

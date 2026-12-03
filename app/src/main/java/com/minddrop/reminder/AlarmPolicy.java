@@ -9,6 +9,11 @@ final class AlarmPolicy {
   if("scheduled".equals(state))return true;
   return retry&&("failed".equals(state)||("ringing".equals(state)&&!active));
  }
+ // No countdown: only actual reminder state, user permission, and safe system visibility matter.
+ static boolean retainedVisual(String state){return "done".equals(state)||"snoozed".equals(state);}
+ static boolean showOverlay(String state,boolean remind,boolean permission,boolean locked,boolean interactive){
+  return (("ringing".equals(state)&&remind)||retainedVisual(state))&&permission&&!locked&&interactive;
+ }
  static boolean recover(String state,long due,long now,boolean active){
   if("ringing".equals(state))return !active;
   return unacknowledged(state)&&due<=now-GRACE&&now-due<=RECENT;

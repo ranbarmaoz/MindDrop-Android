@@ -18,13 +18,18 @@ public class MainActivity extends Activity{
  private JSONObject undoBefore,undoAfter;private String undoScope;private long undoUntil;
  private void rememberUndo(JSONObject before,JSONObject after){undoBefore=before;undoAfter=after;undoScope=TaskStore.scope(this);undoUntil=SystemClock.elapsedRealtime()+300000L;}
  private String errorJson(String message){JSONObject e=new JSONObject();TaskStore.change(e,"error",message);return e.toString();}
+ private AlarmOverlay localAlarmCard;private boolean foreground;
+ static boolean alarmCardVisible(){return AlarmOverlay.isLocalAttached();}
+ private void showAlarmCard(){if(foreground&&localAlarmCard!=null)localAlarmCard.showCurrent();}
+ private final BroadcastReceiver presentationReceiver=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){showAlarmCard();if(webReady&&web!=null)web.evaluateJavascript("window.alarmPresentationChanged && window.alarmPresentationChanged()",null);}};
  private boolean webReady;private LocalAi localAi;private WebView web;private FrameLayout root;private CloudClient cloud;private final Handler timer=new Handler(Looper.getMainLooper());private final Runnable periodic=new Runnable(){public void run(){if(cloud!=null)cloud.sync();timer.postDelayed(this,30000);}};private static final int MIC=41,NOTIFY=42;
  @Override public void onCreate(Bundle b){super.onCreate(b);
   getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
   localAi=new LocalAi(this);AlarmService.ensureChannel(this);
-  root=new FrameLayout(this);root.setBackgroundColor(Color.rgb(246,247,251));
+  if(Build.VERSION.SDK_INT>=33)registerReceiver(presentationReceiver,new IntentFilter(AlarmService.PRESENTATION_CHANGED),Context.RECEIVER_NOT_EXPORTED);else registerReceiver(presentationReceiver,new IntentFilter(AlarmService.PRESENTATION_CHANGED));
+  root=new FrameLayout(this);localAlarmCard=new AlarmOverlay(this,root);root.setBackgroundColor(Color.rgb(246,247,251));
   web=new WebView(this);web.setBackgroundColor(Color.rgb(246,247,251));web.getSettings().setJavaScriptEnabled(true);web.getSettings().setDomStorageEnabled(true);web.getSettings().setAllowFileAccess(false);web.getSettings().setAllowContentAccess(false);web.getSettings().setBlockNetworkLoads(true);
-  web.addJavascriptInterface(new Bridge(),"MindDropNative");web.setWebViewClient(new WebViewClient(){@Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return true;}@Override public void onPageFinished(WebView v,String u){webReady=true;deliverFollowup();}});
+  web.addJavascriptInterface(new Bridge(),"MindDropNative");web.setWebViewClient(new WebViewClient(){@Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return true;}@Override public void onPageFinished(WebView v,String u){webReady=true;web.evaluateJavascript("window.alarmPresentationChanged && window.alarmPresentationChanged()",null);deliverFollowup();}});
   // The root owns system/IME insets, rather than merely padding the WebView's HTML canvas.
   // Its measured child size shrinks with the keyboard, allowing the chat and navigation to stay visible.
   if(Build.VERSION.SDK_INT>=30){
@@ -40,7 +45,7 @@ public class MainActivity extends Activity{
    getWindow().setStatusBarColor(Color.rgb(246,247,251));getWindow().setNavigationBarColor(Color.rgb(246,247,251));
   }
   root.addView(web,new FrameLayout.LayoutParams(-1,-1));setContentView(root);root.requestApplyInsets();setTheme(false);
-  cloud=new CloudClient(this,()->{if(web!=null)web.evaluateJavascript("window.cloudChanged && window.cloudChanged()",null);});
+  cloud=new CloudClient(this,()->{showAlarmCard();if(web!=null)web.evaluateJavascript("window.cloudChanged && window.cloudChanged()",null);});
   web.loadUrl("file:///android_asset/index.html");
  }
  @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);deliverFollowup();}
@@ -58,15 +63,17 @@ public class MainActivity extends Activity{
    getWindow().getDecorView().setSystemUiVisibility(dark?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
   }
  }
- @Override protected void onResume(){super.onResume();AlarmScheduler.reconcilePermissions(this);if(web!=null)web.post(()->web.evaluateJavascript("window.refreshFromNative && window.refreshFromNative()",null));if(cloud!=null){cloud.sync();cloud.checkUpdate(false);}timer.removeCallbacks(periodic);timer.postDelayed(periodic,30000);}
- @Override protected void onPause(){timer.removeCallbacks(periodic);super.onPause();}
- @Override protected void onDestroy(){if(localAi!=null)localAi.shutdown();super.onDestroy();}
+ @Override protected void onResume(){super.onResume();foreground=true;showAlarmCard();AlarmScheduler.reconcilePermissions(this);AlarmService.resumePresentation(this);if(web!=null)web.post(()->web.evaluateJavascript("window.refreshFromNative && window.refreshFromNative()",null));if(cloud!=null){cloud.sync();cloud.checkUpdate(false);}timer.removeCallbacks(periodic);timer.postDelayed(periodic,30000);}
+ @Override protected void onPause(){foreground=false;if(localAlarmCard!=null)localAlarmCard.clear();timer.removeCallbacks(periodic);super.onPause();}
+ @Override protected void onDestroy(){if(localAlarmCard!=null)localAlarmCard.destroy();try{unregisterReceiver(presentationReceiver);}catch(Exception ignored){}if(localAi!=null)localAi.shutdown();super.onDestroy();}
  @Override public void onRequestPermissionsResult(int r,String[] p,int[] grants){super.onRequestPermissionsResult(r,p,grants);AlarmScheduler.reconcilePermissions(this);if(web!=null)web.evaluateJavascript("window.refreshFromNative && window.refreshFromNative()",null);}
  private void setup(){if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){if(!shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)&&getPreferences(MODE_PRIVATE).getBoolean("notificationsAsked",false)){startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));return;}getPreferences(MODE_PRIVATE).edit().putBoolean("notificationsAsked",true).apply();requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},NOTIFY);return;}
   if(!AlarmScheduler.notificationsAllowed(this)){startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));return;}
   if(!AlarmScheduler.exactAllowed(this)&&Build.VERSION.SDK_INT>=31){startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:"+getPackageName())));return;}
-  if(Build.VERSION.SDK_INT>=34&&!getSystemService(NotificationManager.class).canUseFullScreenIntent()){try{startActivity(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,Uri.parse("package:"+getPackageName())));}catch(Exception ignored){}}
+  if(Build.VERSION.SDK_INT>=34&&!getSystemService(NotificationManager.class).canUseFullScreenIntent()){try{startActivity(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,Uri.parse("package:"+getPackageName())));return;}catch(Exception ignored){}}
+  if(!Settings.canDrawOverlays(this))requestOverlay();
  }
+ private void requestOverlay(){try{startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName())));}catch(Exception e){startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));}}
  private void speech(){Intent i=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_LANGUAGE,"he-IL").putExtra(RecognizerIntent.EXTRA_PROMPT,"מה להזכיר לך?");try{startActivityForResult(i,MIC);}catch(Exception e){web.evaluateJavascript("window.speechError && window.speechError()",null);}}
  @Override protected void onActivityResult(int r,int result,Intent data){super.onActivityResult(r,result,data);if(r==MIC&&result==RESULT_OK&&data!=null){ArrayList<String> a=data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);if(a!=null&&!a.isEmpty())web.evaluateJavascript("window.acceptSpeech && window.acceptSpeech("+JSONObject.quote(a.get(0))+")",null);}}
  public final class Bridge {
@@ -108,11 +115,21 @@ public class MainActivity extends Activity{
   @JavascriptInterface public void syncTasks(){cloud.sync();}
   @JavascriptInterface public void checkUpdates(){cloud.checkUpdate(true);}
   @JavascriptInterface public void downloadUpdate(){cloud.downloadUpdate();}
-  @JavascriptInterface public String permissions(){JSONObject p=new JSONObject();TaskStore.change(p,"exact",AlarmScheduler.exactAllowed(MainActivity.this));TaskStore.change(p,"notifications",AlarmScheduler.notificationsAllowed(MainActivity.this));TaskStore.change(p,"fullScreen",Build.VERSION.SDK_INT<34||getSystemService(NotificationManager.class).canUseFullScreenIntent());TaskStore.change(p,"alarmVolume",AlarmDiagnostics.alarmVolume(MainActivity.this));TaskStore.change(p,"unrestricted",AlarmDiagnostics.unrestricted(MainActivity.this));TaskStore.change(p,"xiaomi",AlarmDiagnostics.xiaomi());return p.toString();}
+  @JavascriptInterface public String permissions(){JSONObject p=new JSONObject();TaskStore.change(p,"exact",AlarmScheduler.exactAllowed(MainActivity.this));TaskStore.change(p,"notifications",AlarmScheduler.notificationsAllowed(MainActivity.this));TaskStore.change(p,"fullScreen",Build.VERSION.SDK_INT<34||getSystemService(NotificationManager.class).canUseFullScreenIntent());TaskStore.change(p,"alarmVolume",AlarmDiagnostics.alarmVolume(MainActivity.this));TaskStore.change(p,"unrestricted",AlarmDiagnostics.unrestricted(MainActivity.this));TaskStore.change(p,"xiaomi",AlarmDiagnostics.xiaomi());TaskStore.change(p,"overlay",Settings.canDrawOverlays(MainActivity.this));return p.toString();}
+  private JSONArray alarmNames(List<JSONObject> q,List<JSONObject> kept){JSONArray names=new JSONArray();for(JSONObject x:q)names.put(x.optString("title"));for(JSONObject x:kept)names.put(x.optString("title")+" ✓");return names;}
+ @JavascriptInterface public String alarmPresentation(){synchronized(TaskStore.class){
+   List<JSONObject> q=TaskStore.ringing(MainActivity.this),kept=OverlayStore.all(MainActivity.this);
+   JSONObject p=new JSONObject();TaskStore.change(p,"ringing",q.size());TaskStore.change(p,"retained",kept.size());TaskStore.change(p,"attached",AlarmOverlay.isAttached());TaskStore.change(p,"localAttached",AlarmOverlay.isLocalAttached());TaskStore.change(p,"queueTitles",alarmNames(q,kept));TaskStore.change(p,"card",!q.isEmpty()?q.get(0):!kept.isEmpty()?kept.get(0):null);return p.toString();
+  }}
+  @JavascriptInterface public void alarmCardAction(String id,String action,int mins,long due,String state,String who){runOnUiThread(()->{
+   if(!TaskStore.scope(MainActivity.this).equals(who)||!Arrays.asList("done","snooze","cancel","dismiss_visual","dismiss_all_visuals","mute_all").contains(action))return;
+   try{startService(new Intent(MainActivity.this,AlarmService.class).setAction(action).putExtra("id",id).putExtra("scope",who).putExtra("expectedDue",due).putExtra("visualState",state).putExtra("minutes",mins));}catch(Exception ignored){}
+  });}
   @JavascriptInterface public String alarmDiagnostics(){return AlarmDiagnostics.events(MainActivity.this);}
   @JavascriptInterface public void openDeviceSettings(){runOnUiThread(()->{try{startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));}catch(Exception ignored){}});}
-  @JavascriptInterface public void openRinging(){runOnUiThread(()->{if(!TaskStore.ringing(MainActivity.this).isEmpty())startActivity(new Intent(MainActivity.this,AlarmActivity.class));});}
+  @JavascriptInterface public void openRinging(){runOnUiThread(()->{if(!TaskStore.ringing(MainActivity.this).isEmpty()){showAlarmCard();try{startActivity(new Intent(MainActivity.this,AlarmActivity.class));}catch(Exception e){AlarmDiagnostics.log(MainActivity.this,"alarm_screen_failed",0,e.getClass().getSimpleName());showAlarmCard();}}});}
   @JavascriptInterface public void setTheme(boolean dark){runOnUiThread(()->MainActivity.this.setTheme(dark));}
+  @JavascriptInterface public void requestOverlayPermission(){runOnUiThread(()->requestOverlay());}
   @JavascriptInterface public void requestSetup(){runOnUiThread(()->setup());}
   @JavascriptInterface public void dictate(){runOnUiThread(()->speech());}
   @JavascriptInterface public String save(String json){synchronized(TaskStore.class){try{
@@ -127,7 +144,7 @@ public class MainActivity extends Activity{
    long at=input.optLong("dueAt",0);t.put("dueAt",at>0?at:JSONObject.NULL);t.put("remind",input.optBoolean("remind")&&at>0);t.put("status","done".equals(input.optString("status"))?"done":"open");t.put("createdAt",old==null?System.currentTimeMillis():old.optLong("createdAt"));t.put("updatedAt",System.currentTimeMillis());
    // Explicit edits reschedule only if relevant, preserving a stopped alarm on a category/title-only change.
    boolean unchanged=old!=null&&old.optLong("dueAt")==t.optLong("dueAt")&&old.optBoolean("remind")==t.optBoolean("remind")&&old.optString("status").equals(t.optString("status"))&&!input.optBoolean("retry");
-   if(unchanged){t.put("alarmState",old.optString("alarmState"));TaskStore.put(MainActivity.this,t);}else{t=AlarmScheduler.schedule(MainActivity.this,t);}
+   if(unchanged){TaskStore.copyAlarmRuntime(old,t);TaskStore.put(MainActivity.this,t);}else{t=AlarmScheduler.schedule(MainActivity.this,t);}
    if(old!=null&&input.optBoolean("undoable"))rememberUndo(old,t);
    if(cloud!=null)timer.post(()->cloud.sync());
    return t.toString();
@@ -145,8 +162,7 @@ public class MainActivity extends Activity{
      AlarmScheduler.cancel(MainActivity.this,id);
      rememberUndo(old,null);
      if(ringing){
-      if(TaskStore.ringing(MainActivity.this).isEmpty())stopService(new Intent(MainActivity.this,AlarmService.class));
-      else startService(new Intent(MainActivity.this,AlarmService.class).setAction("refresh"));
+      AlarmService.refreshPresentation(MainActivity.this);
      }
      TaskStore.change(result,"ok",true);if(cloud!=null)cloud.sync();
     }catch(Exception e){TaskStore.change(result,"error",e.getMessage()==null?"המחיקה נכשלה":e.getMessage());}

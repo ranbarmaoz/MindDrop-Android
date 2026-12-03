@@ -159,10 +159,10 @@ final class CloudClient {
    if(r.optBoolean("deleted")){if(old!=null){refreshRing|="ringing".equals(old.optString("alarmState"));TaskStore.removeSynced(activity,id);AlarmScheduler.cancel(activity,id);}continue;}
    JSONObject t=r.optJSONObject("payload");if(!validTask(t,id))continue;
    boolean sameAlarm=old!=null&&old.optLong("dueAt")==t.optLong("dueAt")&&old.optBoolean("remind")==t.optBoolean("remind")&&old.optString("status").equals(t.optString("status"));
-   if(sameAlarm){TaskStore.change(t,"alarmState",old.optString("alarmState","none"));TaskStore.putSynced(activity,t);}
+   if(sameAlarm){TaskStore.copyAlarmRuntime(old,t);TaskStore.putSynced(activity,t);}
    else{refreshRing|=old!=null&&"ringing".equals(old.optString("alarmState"));TaskStore.change(t,"alarmState","none");TaskStore.putSynced(activity,t);AlarmScheduler.schedule(activity,t);}
   }
-  if(refreshRing){if(TaskStore.ringing(activity).isEmpty())activity.stopService(new Intent(activity,AlarmService.class));else activity.startService(new Intent(activity,AlarmService.class).setAction("refresh"));}
+  if(refreshRing)AlarmService.refreshPresentation(activity);
  }
  private boolean validTask(JSONObject t,String id){return t!=null&&id.equals(t.optString("id"))&&t.optString("title").length()>0&&t.optString("title").length()<=1000&&Arrays.asList("work","home","study","recovery","personal","idea","other").contains(t.optString("category"))&&Arrays.asList("urgent","important","low").contains(t.optString("priority"))&&Arrays.asList("open","done").contains(t.optString("status"));}
  private long code(PackageInfo p){return Build.VERSION.SDK_INT>=28?p.getLongVersionCode():p.versionCode;}

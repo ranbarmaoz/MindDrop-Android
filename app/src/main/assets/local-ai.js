@@ -64,7 +64,7 @@ function parseModel(raw){
 function apply(raw,original,pending,now){
  const output=parseModel(raw),s=C.migrate(pending);
  if(output.type==="query")return {kind:"query",pending:s,query:output.query};
- if(output.type==="reply")return {kind:"reply",pending:s,text:output.message};
+ if(output.type==="reply"){if(Q.looksLikeTaskQuestion(original)){const detected=Q.recognize(original);if(detected)return {kind:"query",pending:s,query:detected};return {kind:"reply",pending:s,text:"כדי לענות מתוך המשימות שלך, צריך לדייק: תרצה משימות פתוחות, שבוצעו, או את שני המספרים?"}}return {kind:"reply",pending:s,text:output.message};}
  if(output.type==="clarification"){
   if(s?.phase!=="clarify")throw Error("No task to clarify");
   const r=C.advance(original,now,s);

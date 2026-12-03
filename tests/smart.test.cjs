@@ -53,3 +53,21 @@ test('batch declarations route into collection instead of live task count',()=>{
  assert.equal(Q.recognize('יש לי משימות היום?').action,'list');
  assert.equal(C.advance('תאלתר, '+request,now).pending.phase,'review');
 });
+
+test('live query corrections distinguish open and completed counts',()=>{
+ const first=Q.recognize('כמה משימות פתוחות יש');
+ assert.equal(first.status,'open');assert.match(Q.answer(first,tasks,now),/3 משימות פתוחות/);
+ const combined=Q.recognize('לא לא כמה יסתיימו וכמה פתוחות יש',first);
+ assert.equal(combined.action,'breakdown');const a=Q.answer(combined,tasks,now);assert.match(a,/פתוחות: 3/);assert.match(a,/בוצעו: 1/);
+ assert.equal(Q.recognize('לא כמה הסתיימו כמה פתוחות יש',combined).status,'open');
+ assert.equal(Q.recognize('וכמה הסתיימו?',combined).status,'done');
+ assert.equal(Q.recognize('כמה משימות לא בוצעו',combined).status,'open');
+ const work=Q.recognize('ומה לגבי העבודה?',first);assert.equal(work.status,'open');assert.equal(work.category,'work');assert.match(Q.answer(work,tasks,now),/1 משימות פתוחות/);
+});
+
+test('exact task status questions from the reported screenshot use stored rows',()=>{
+ const a=Q.recognize('כמה משימות פתוחות וכמה משימות סגורות יש לנו כרגע');
+ assert.equal(a.action,'breakdown');assert.match(Q.answer(a,tasks,now),/פתוחות: 3/);assert.match(Q.answer(a,tasks,now),/בוצעו: 1/);
+ const b=Q.recognize('כמה משימות פתוחות שעוד לא בוצעו',a);
+ assert.equal(b.status,'open');assert.match(Q.answer(b,tasks,now),/3 משימות פתוחות/);
+});

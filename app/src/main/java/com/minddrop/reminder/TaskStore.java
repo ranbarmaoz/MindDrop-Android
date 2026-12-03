@@ -39,5 +39,8 @@ final class TaskStore {
   commit(c,"guest",new JSONArray(),new JSONObject());
  }
  static JSONObject change(JSONObject t,String key,Object v){try{t.put(key,v==null?JSONObject.NULL:v);return t;}catch(JSONException e){throw new IllegalArgumentException(e);}}
- static synchronized List<JSONObject> ringing(Context c){ArrayList<JSONObject> out=new ArrayList<>();JSONArray a=all(c);for(int i=0;i<a.length();i++){JSONObject t=a.optJSONObject(i);if(t!=null&&"ringing".equals(t.optString("alarmState"))&&"open".equals(t.optString("status")))out.add(t);}out.sort(Comparator.comparingLong(t->t.optLong("dueAt")));return out;}
+ static synchronized List<JSONObject> ringing(Context c){ArrayList<JSONObject> out=new ArrayList<>();JSONArray a=all(c);for(int i=0;i<a.length();i++){JSONObject t=a.optJSONObject(i);if(t!=null&&"ringing".equals(t.optString("alarmState"))&&"open".equals(t.optString("status"))&&t.optBoolean("remind"))out.add(t);}out.sort(Comparator.<JSONObject>comparingInt(t->AlarmAudioPolicy.PLAYING.equals(audioState(t))?0:AlarmAudioPolicy.PENDING.equals(audioState(t))?1:2).thenComparingLong(t->t.optLong("dueAt")));return out;}
+ static String audioState(JSONObject t){return AlarmAudioPolicy.state(t.optLong("dueAt"),t.optLong("audioDue",-1),t.optString("audioState"));}
+ static void copyAlarmRuntime(JSONObject from,JSONObject to){for(String k:new String[]{"alarmState","audioDue","audioState","actionError"})if(from.has(k))change(to,k,from.opt(k));}
 }
+
