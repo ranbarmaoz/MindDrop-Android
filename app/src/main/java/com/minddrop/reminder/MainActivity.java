@@ -14,12 +14,12 @@ import android.graphics.Color;
 import org.json.*;
 import java.util.*;
 public class MainActivity extends Activity{
- private WebView web;private FrameLayout root;private CloudClient cloud;private final Handler timer=new Handler(Looper.getMainLooper());private final Runnable periodic=new Runnable(){public void run(){if(cloud!=null)cloud.sync();timer.postDelayed(this,30000);}};private static final int MIC=41,NOTIFY=42;
+ private boolean webReady;private WebView web;private FrameLayout root;private CloudClient cloud;private final Handler timer=new Handler(Looper.getMainLooper());private final Runnable periodic=new Runnable(){public void run(){if(cloud!=null)cloud.sync();timer.postDelayed(this,30000);}};private static final int MIC=41,NOTIFY=42;
  @Override public void onCreate(Bundle b){super.onCreate(b);
   getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
   root=new FrameLayout(this);root.setBackgroundColor(Color.rgb(246,247,251));
   web=new WebView(this);web.setBackgroundColor(Color.rgb(246,247,251));web.getSettings().setJavaScriptEnabled(true);web.getSettings().setDomStorageEnabled(true);web.getSettings().setAllowFileAccess(false);web.getSettings().setAllowContentAccess(false);web.getSettings().setBlockNetworkLoads(true);
-  web.addJavascriptInterface(new Bridge(),"MindDropNative");web.setWebViewClient(new WebViewClient(){@Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return true;}});
+  web.addJavascriptInterface(new Bridge(),"MindDropNative");web.setWebViewClient(new WebViewClient(){@Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return true;}@Override public void onPageFinished(WebView v,String u){webReady=true;deliverFollowup();}});
   // The root owns system/IME insets, rather than merely padding the WebView's HTML canvas.
   // Its measured child size shrinks with the keyboard, allowing the chat and navigation to stay visible.
   if(Build.VERSION.SDK_INT>=30){
@@ -37,6 +37,10 @@ public class MainActivity extends Activity{
   root.addView(web,new FrameLayout.LayoutParams(-1,-1));setContentView(root);root.requestApplyInsets();setTheme(false);
   cloud=new CloudClient(this,()->{if(web!=null)web.evaluateJavascript("window.cloudChanged && window.cloudChanged()",null);});
   web.loadUrl("file:///android_asset/index.html");
+ }
+ @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);deliverFollowup();}
+ private void deliverFollowup(){
+  if(!webReady||web==null)return;Intent i=getIntent();String taskId=i.getStringExtra("followupTask");if(taskId==null)return;String who=i.getStringExtra("followupScope");i.removeExtra("followupTask");i.removeExtra("followupScope");if(!TaskStore.scope(this).equals(who))return;JSONObject task=TaskStore.get(this,taskId);if(task!=null)web.evaluateJavascript("window.startFollowup && window.startFollowup("+JSONObject.quote(task.optString("title"))+")",null);
  }
  private void setTheme(boolean dark){
   int color=dark?0xFF101522:0xFFF6F7FB;
@@ -75,7 +79,10 @@ public class MainActivity extends Activity{
   @JavascriptInterface public String save(String json){synchronized(TaskStore.class){try{
    JSONObject input=new JSONObject(json);if(!TaskStore.scope(MainActivity.this).equals(input.optString("scope",TaskStore.scope(MainActivity.this))))throw new IllegalArgumentException("החשבון השתנה, נסה שוב");String title=input.optString("title").trim();if(title.isEmpty()||title.length()>1000)throw new IllegalArgumentException("כותרת לא תקינה");
    String id=input.optString("id","");JSONObject old=id.isEmpty()?null:TaskStore.get(MainActivity.this,id);if(old!=null&&"ringing".equals(old.optString("alarmState")))throw new IllegalArgumentException("עצור את הצלצול לפני עריכה");
-   JSONObject t=new JSONObject();t.put("id",old==null?UUID.randomUUID().toString():id);t.put("title",title);
+   String details=input.has("details")?input.optString("details","").trim():old==null?"":old.optString("details","");
+   if(details.length()>2000)throw new IllegalArgumentException("הפירוט ארוך מ-2,000 תווים");
+   if(old==null&&details.isEmpty())throw new IllegalArgumentException("צריך לכתוב גם את פירוט המשימה");
+   JSONObject t=new JSONObject();t.put("id",old==null?UUID.randomUUID().toString():id);t.put("title",title);if(!details.isEmpty())t.put("details",details);
    String cat=input.optString("category","other");if(!Arrays.asList("work","home","study","recovery","personal","idea","other").contains(cat))cat="other";t.put("category",cat);
    String pri=input.optString("priority","important");if(!Arrays.asList("urgent","important","low").contains(pri))pri="important";t.put("priority",pri);
    long at=input.optLong("dueAt",0);t.put("dueAt",at>0?at:JSONObject.NULL);t.put("remind",input.optBoolean("remind")&&at>0);t.put("status","done".equals(input.optString("status"))?"done":"open");t.put("createdAt",old==null?System.currentTimeMillis():old.optLong("createdAt"));t.put("updatedAt",System.currentTimeMillis());

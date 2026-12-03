@@ -49,9 +49,9 @@ function classify(text,hasTime){
  return {category,priority}
 }
 function cleanTitle(text,parts){
- let title=text.replace(/^(?:בבקשה\s*)?(?:תזכיר(?:י)? לי|תזכורת|שים לי תזכורת|תקבע לי תזכורת|תעיר אותי|תוסיף לי משימה|תוסיפי לי משימה|שמור(?: לי)?(?: כמשימה)?|תשמור(?: לי)?(?: כמשימה)?|שמירה כמשימה)\s*[:,-]?\s*/,"");
+ let title=text.replace(/^(?:בבקשה\s*)?(?:תזכיר(?:י)? לי|צור(?:י)? לי תזכורת|תיצור(?:י)? לי תזכורת|תזכורת|שים לי תזכורת|תקבע לי תזכורת|תעיר אותי|תוסיף לי משימה|תוסיפי לי משימה|שמור(?: לי)?(?: כמשימה)?|תשמור(?: לי)?(?: כמשימה)?|שמירה כמשימה)\s*[:,-]?\s*/,"");
  for(const p of parts)if(p)title=title.replace(p," ");
- return title.replace(/(?:^|\s)(?:בבוקר|בערב|בצהריים|בלילה|וחצי|ורבע|בלי תזכורת|ללא תזכורת|ללא מועד|דחוף וחשוב|חשוב אבל לא דחוף|לא קריטי)(?=\s|$)/g," ").replace(/\s+/g," ").replace(/^[,\-\s]+|[,\-\s.!?]+$/g,"").trim();
+ return title.replace(/(?:^|\s)(?:בבוקר|בערב|בצהריים|בלילה|וחצי|ורבע|בלי תזכורת|ללא תזכורת|ללא מועד|דחוף וחשוב|חשוב אבל לא דחוף|לא קריטי)(?=\s|$|[,;.!?])/g," ").replace(/\s+/g," ").replace(/^[,\-\s]+|[,\-\s.!?]+$/g,"").trim();
 }
 function setTime(d,t){const x=day(d);x.setHours(t.h,t.min,0,0);return x}
 function greeting(text){
@@ -64,42 +64,80 @@ function greeting(text){
 const taskWords=/(?:^|\s)(?:ל(?:לכת|קנות|שלם|התקשר|בדוק|הכין|סדר|עשות|למוד|כתוב|שלוח|הוציא|הביא|אסוף|דבר|קבוע|חדש|נקות|הזמין|פתור|הגיש|טפל|פגוש|נסוע|הגיע|צאת|קחת|סיים|תחיל|ארגן|עדכן|זכור|שתות|אכול|נוח|התאמן|קשור|שנות|חתום|בטל|בקר|החזיר|מסור|העביר|הדליק|כבות|קרוא|הדפיס|קלוט|החליף|תקן|שטוף|עבוד|הפעיל|הוריד|העלות|הקשיב|חפש|הזכיר|רשום|התכונן|קפוץ|הירשם|היכנס|מנות|הזין|צלם|קבל|בקש|ענה|החזיק|בדיקה))(?![\u0590-\u05ff])|(?:^|\s)(?:קניות|פגישה|תור|שיעור|מבחן|ישיבה|ראיון|משמרת|חידוש|תשלום|איסוף|בדיקה|משימה|רעיון|הכנת|סידור|שיחת|שיחה)(?![\u0590-\u05ff])/;
 const explicitWords=/תזכיר(?:י)? לי|תזכורת|שעון מעורר|תעיר אותי|אזעקה|תוסיף לי משימה|תוסיפי לי משימה|שמור(?: לי)? כמשימה/;
 const noAlarm=/(?:^|\s)(?:בלי תזכורת|ללא תזכורת|ללא מועד|בלי שעה|שמור כמשימה|רק משימה)(?:$|\s|[.!?])/;
-function taskResult(base,at,tentative=false){return {kind:"task",task:{title:base.title,category:base.category,priority:base.priority,dueAt:at,remind:at!==null,status:"open"},tentative}}
+// Split explicit or naturally explained requests into a short label and user-supplied detail.
+function content(text,parts){
+ const raw=cleanTitle(text,parts).replace(/^(?:כותרת|משימה)\s*:\s*/,"").trim();
+ const explicit=raw.match(/^(.*?)\s*[,;]?\s*(?:פירוט|תיאור|הערות|מלל)\s*:\s*(.+)$/);
+ if(explicit)return {title:explicit[1].trim().replace(/[,;]+$/,""),details:explicit[2].trim()};
+ const explained=raw.match(/^(.+?)(?:\s+|[,;]\s*)(?:על|בנוגע ל|בקשר ל|לגבי|בנושא|כדי|כי|ולוודא|ולשאול|ולבדוק|שכולל|לפרט)\s+(.+)$/);
+ if(explained&&explained[1].trim().length>2&&explained[2].trim().length>=3)return {title:explained[1].trim(),details:raw};
+ const clause=raw.match(/^(.+?)[,;]\s+(.+)$/);
+ if(clause&&clause[1].trim().length>2&&clause[2].trim().length>=3&&!/^(?:בבקשה|תודה)$/.test(clause[2]))return {title:clause[1].trim(),details:raw};
+ return {title:raw,details:""};
+}
+function taskResult(base,at,tentative=false){return {kind:"task",task:{title:base.title,details:base.details,category:base.category,priority:base.priority,dueAt:at,remind:at!==null&&!base.noAlarm,status:"open"},tentative}}
 function ask(base,question,extra={}){return {kind:"ask",question,pending:{...base,...extra}}}
 function parse(input,now=new Date(),pending=null){
  const text=normalize(input);if(!text)return {kind:"reply",text:"מה תרצה שאזכיר לך?",pending};
+ if(/(?:אפשר|יכול|יכולה|ניתן|איך).*(?:כמה|מספר|יותר מתזכורת אחת|הרבה).*(?:תזכורות|משימות)/.test(text))return {kind:"reply",text:"כרגע אפשר להגדיר תזכורת אחת בכל פעם. אחרי שנשלים את הפרטים שלה, אפשר להוסיף את הבאה.",pending};
  const chat=greeting(text);if(chat)return {kind:"reply",text:chat,pending};
- const date=findDate(text,now);let time=findTime(text,!!pending);
  const explicit=explicitWords.test(text),noTime=noAlarm.test(text);
- const title=cleanTitle(text,[date?.match,time?.match]);
- let base=pending?{...pending}:{title,...classify(text,!!date||!!time||explicit),needsTitle:!title};
- if(pending?.needsTitle&&title&&!noTime&&(!date&&!time||taskWords.test(title)||explicit)){
-  if(!title||/\?$/.test(text))return {kind:"reply",text:"מה המשימה עצמה? כתוב לי מה להזכיר.",pending};
-  base={...pending,title,...classify(title,true),needsTitle:false};
- }else if(pending && !pending.needsTitle && explicit && title && title!==pending.title){
-  base={title,...classify(text,true),needsTitle:false};
- }else if(!pending){
-  if(!explicit&&/^(?:מה|איך|למה|מתי|איפה|האם|איזה|מי|כמה)(?:\s|$)/.test(text))return {kind:"reply",text:"אני כאן בשביל משימות ותזכורות. אם תרצה שאזכיר משהו, כתוב לי מה ומתי.",pending:null};
-  if(!explicit&&!taskWords.test(title)&&!noTime){
-    if(date||time)return {kind:"reply",text:"הבנתי את הזמן, אבל לא את המשימה. מה להזכיר לך?",pending:{title:"",...classify(text,true),needsTitle:true,date:date?.date?.getTime(),exactAt:date?.relative?date.ms:undefined,time}};
-    return {kind:"reply",text:"לא הצלחתי להבין אם זו משימה. כתוב לי מה תרצה לעשות או מה להזכיר לך.",pending:null};
+ let date=findDate(text,now),time=findTime(text,!!pending);
+ // A bare '10 בבוקר, על ...' is a valid combined follow-up.
+ if(!time&&pending){const bare=text.match(new RegExp("^("+nPattern+")(?:\\s+(בבוקר|בערב|בצהריים|בלילה))?(?=\\s*[,;]|\\s+(?:על|פירוט|בנושא|לגבי)\\s)"));if(bare){const h=number(bare[1]);time=h<=23?{h:h<12&&/בערב|בצהריים|בלילה/.test(bare[2]||"")?h+12:h,min:0,match:bare[0]}:{invalid:true,match:bare[0]}}}
+ // When only details are missing, words like "מחר" inside the explanation are not a reschedule.
+ if(pending?.needsDetails&&!pending.needsDate&&!pending.needsTime&&!pending.needsTitle&&!/^(?:שנה|תשנה|תשני|דחה|תדחה|במקום|מועד חדש|שינוי מועד)(?:\s|$)/.test(text)){
+  if(!explicit){date=null;time=null;}
+ }
+ const residual=content(text,[date?.match,time?.match]);let base=pending?{...pending}:{...residual,...classify(text,!!date||!!time||explicit),needsTitle:!residual.title};
+ base.details=base.details||"";
+ if(!pending){
+  if(!explicit&&/^(?:מה|איך|למה|מתי|איפה|האם|איזה|מי|כמה)(?:\s|$)/.test(text))return {kind:"reply",text:"אני כאן בשביל משימות ותזכורות. כתוב לי מה ומתי.",pending:null};
+  if(!explicit&&!taskWords.test(residual.title)&&!noTime&&!/^כותרת\s*:/.test(text)){
+   if(date||time)base={title:"",details:"",...classify(text,true),needsTitle:true};
+   else if(residual.title.length>=2&&residual.title.length<=80&&/[א-תA-Za-z]/.test(residual.title)&&!/^(?:בלה(?: בלה)*|חח+|מה|אה|אממ+)[.!?]*$/.test(residual.title)&&!/[?]$/.test(text)){
+    return ask({...base,needsTitle:false,needsDetails:true,needsDate:true,needsTime:true},"האם ״"+residual.title+"״ היא כותרת המשימה? אם כן, כתוב לי את המועד ואת הפירוט.");
+   }else return {kind:"reply",text:"לא הצלחתי להבין אם זו משימה. כתוב לי מה תרצה לעשות או מה להזכיר לך.",pending:null};
   }
- }else if(!date&&!time&&!noTime&&!pending.needsTitle){
-  return {kind:"reply",text:pending.date?"באיזו שעה להזכיר? אפשר גם לכתוב ״לא משנה״.":"מתי להזכיר לך? למשל מחר ב-10:00, או ״בלי תזכורת״.",pending};
+ }else if(base.needsTitle){
+  if(residual.title&&!noTime&&!/\?$/.test(text)){base.title=residual.title;base.details=residual.details||base.details;base.needsTitle=false;Object.assign(base,classify(base.title,true));}
+ }else{
+  const detailText=cleanTitle(text,[date?.match,time?.match]).replace(/^(?:פירוט|תיאור|מלל|הערות)\s*:\s*/,"").trim();
+  if(/^(?:אין (?:לי )?(?:עוד |יותר )?פירוט(?: נוסף)?|אין עוד מה לפרט|אין מעבר לכותרת|זה כל הפירוט|זה הכל|זה הכול|כמו בכותרת)$/.test(detailText)){
+   base.details=base.title;base.detailsConfirmed=true;
+  }else if(detailText&&!noTime&&!/^(?:לא משנה|לא יודע|לא יודעת|כן|לא|סתם|בסדר)$/.test(detailText)&&!/^[\d :./-]+$/.test(detailText)&&!/\?$/.test(detailText)){
+   // Explicit title changes are allowed during follow-up; otherwise new content is the explanation.
+   if(/^כותרת\s*:/.test(text)){base.title=residual.title||base.title;if(residual.details)base.details=residual.details;}
+   else if(!base.details||base.needsDetails){base.details=residual.details||detailText;}
+   else if(/^פירוט\s*:/.test(text)){base.details=detailText;}
+  }
  }
- if(date?.invalid||time?.invalid)return ask(base,"התאריך או השעה לא תקינים. מתי להזכיר לך?");
- if(base.needsTitle||!base.title){
-    return ask({...base,needsTitle:true,title:""},"מה להזכיר לך?",{date:date?.date?.getTime()??base.date,exactAt:date?.relative?date.ms:base.exactAt,time:time??base.time});
+ if(noTime)base.noAlarm=true;
+ if(date?.invalid||time?.invalid)return ask(base,"התאריך או השעה לא תקינים. מה המועד הנכון?");
+ if(date?.relative){base.exactAt=date.ms;delete base.date;delete base.time;}
+ else if(date?.date){base.date=date.date.getTime();base.weekday=!!date.weekday;delete base.exactAt;}
+ if(time){base.time=time;if(!date?.relative&&base.exactAt){base.date=day(new Date(base.exactAt)).getTime();delete base.exactAt;}}
+ if(base.title&&base.title.length>1000)return ask({...base,title:"",needsTitle:true},"הכותרת ארוכה מדי. מה הכותרת הקצרה של המשימה?");
+ if(base.details.length>2000)return ask({...base,details:"",needsDetails:true},"הפירוט ארוך מ-2,000 תווים. אפשר לקצר אותו?");
+ let at=base.exactAt||null;
+ if(!at&&base.date&&base.time){at=setTime(new Date(base.date),base.time).getTime();if(base.weekday&&at<=now.getTime())at=setTime(days(new Date(base.date),7),base.time).getTime();}
+ if(at!==null&&at<=now.getTime()&&!base.noAlarm){
+  delete base.exactAt;delete base.time;at=null;
+  if(base.date&&base.date<day(now).getTime())delete base.date;
+  base.weekday=false;
  }
- if(noTime)return taskResult(base,null);
- const relative=date?.relative?date.ms:base.exactAt;
- if(relative){if(relative<=now.getTime())return ask({...base,exactAt:undefined},"המועד כבר עבר. מתי להזכיר לך?");return taskResult(base,relative)}
- time=time||base.time;
- let target=date?.date||(base.date?new Date(base.date):null);
- if(!target&&time){target=day(now);if(setTime(target,time)<=now)target=days(now,1)}
- if(target&&!time)return ask(base,"באיזו שעה להזכיר לך?",{date:target.getTime()});
- if(time&&target){let due=setTime(target,time);if(date?.weekday&&due<=now)due=setTime(days(target,7),time);if(due<=now)return ask({...base,time:undefined},"השעה הזאת כבר עברה. באיזו שעה או ביום אחר להזכיר?",{date:target.getTime()});return taskResult(base,due.getTime(),!!time.tentative)}
- return ask(base,explicit?"באיזה יום ובאיזו שעה להזכיר לך?":"מתי להזכיר לך? אפשר גם לשמור בלי תזכורת.");
+ const needsTitle=!base.title||!!base.needsTitle,needsDetails=!base.details,needsDate=!base.noAlarm&&!at&&!base.date,needsTime=!base.noAlarm&&!at&&!base.time;
+ const state={...base,needsTitle,needsDetails,needsDate,needsTime};
+ if(needsTitle)return ask(state,"מה הכותרת או המשימה עצמה? אפשר גם לכתוב את הפירוט יחד איתה.");
+ if(needsDate||needsTime||needsDetails){
+  const questions=[];
+  if(needsDate&&needsTime)questions.push("באיזה יום ובאיזו שעה להזכיר לך?");
+  else if(needsDate)questions.push("באיזה יום להזכיר לך?");
+  else if(needsTime)questions.push("באיזו שעה להזכיר לך?");
+  if(needsDetails)questions.push("מה חשוב שאכתוב בפירוט של ״"+base.title+"״?");
+  return ask(state,questions.join(" "));
+ }
+ return taskResult(state,at,!!base.time?.tentative);
 }
-const api={parse,classify,dateKey,normalize};if(typeof module!=="undefined")module.exports=api;else root.MindParser=api;
+const api={parse,classify,dateKey,normalize,number,findDate,findTime,greeting};if(typeof module!=="undefined")module.exports=api;else root.MindParser=api;
 })(typeof window!=="undefined"?window:globalThis);

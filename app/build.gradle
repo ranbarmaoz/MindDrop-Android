@@ -2,6 +2,6 @@ plugins { id 'com.android.application' }
 android {
  namespace 'com.minddrop.reminder'
  compileSdk 35
- defaultConfig { applicationId 'com.minddrop.reminder.v2'; minSdk 27; targetSdk 35; versionCode 4; versionName '2.1-beta.1' }
+ defaultConfig { applicationId 'com.minddrop.reminder.v2'; minSdk 27; targetSdk 35; versionCode 5; versionName '2.2-beta.1' }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }

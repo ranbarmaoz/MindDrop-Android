@@ -77,3 +77,20 @@ dialog form{min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:12p
 #accountForm input{border:1px solid var(--line);background:var(--surface-soft);color:var(--ink);border-radius:12px;min-height:47px;padding:10px 12px;font-size:15px}
 #accountForm .secondary{margin-top:0}.account-email{font-weight:750;direction:ltr;overflow-wrap:anywhere;margin:12px 0 8px}
 #accountNotice,#cloudNotice{white-space:pre-wrap;overflow-wrap:anywhere}.settings-card .primary{margin-top:8px}
+
+/* Conversation review: no reminder is saved before a clear approval. */
+.task-details{margin-top:9px;border-radius:11px;background:var(--surface-soft);padding:9px 10px;color:var(--ink)}
+.task-details summary{cursor:pointer;color:var(--accent-ink);font-size:12px;font-weight:700;min-height:25px;line-height:1.8}
+.task-details p{padding-top:7px;font-size:13px;white-space:pre-wrap;line-height:1.55;overflow-wrap:anywhere}
+#editDetails{resize:vertical;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--surface);color:var(--ink);width:100%;min-height:72px;max-height:150px;line-height:1.5}
+.draft-panel{border:1px solid var(--line);background:var(--surface);border-radius:21px;padding:13px;display:grid;gap:10px;align-self:stretch;box-shadow:var(--shadow)}
+.draft-label{color:var(--accent-ink);font-size:11px;font-weight:750;background:var(--accent-soft);border-radius:999px;width:fit-content;padding:5px 9px}
+.draft-heading{font-size:18px;font-weight:760}
+.draft-row{background:var(--surface-soft);border-radius:14px;padding:10px 11px;display:grid;gap:5px}
+.draft-top{display:flex;align-items:center;gap:7px}.draft-top strong{flex:1;font-size:14px;overflow-wrap:anywhere}
+.draft-num{width:24px;height:24px;flex:0 0 24px;display:grid;place-items:center;border-radius:9px;background:var(--surface);font-size:11px;font-weight:800;color:var(--accent-ink)}
+.draft-edit{background:transparent;color:var(--accent-ink);font-size:11px;font-weight:700;min-height:38px;padding:4px}
+.draft-time,.draft-missing{font-size:11px;color:var(--muted);line-height:1.5}.draft-missing{color:var(--amber-ink)}
+.draft-detail{font-size:12px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.draft-actions{display:flex;flex-wrap:wrap;gap:6px}.draft-actions .chip{border:1px solid var(--line);font-size:12px;min-height:40px}.draft-actions .primary{flex:1 0 100%}
+.draft-question{border-right:3px solid var(--accent);padding:7px 10px;background:var(--accent-soft);border-radius:9px;font-size:13px;line-height:1.5;font-weight:650}

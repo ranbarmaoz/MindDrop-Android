@@ -11,7 +11,7 @@ final class TaskStore {
  static synchronized JSONObject get(Context c,String id){return get(c,scope(c),id);}
  static synchronized JSONObject get(Context c,String scope,String id){JSONArray a=all(c,scope);for(int i=0;i<a.length();i++){JSONObject t=a.optJSONObject(i);if(t!=null&&id.equals(t.optString("id")))return t;}return null;}
  private static JSONObject dirty(Context c,String scope){try{return new JSONObject(prefs(c,scope).getString("dirty","{}"));}catch(JSONException e){throw new IllegalStateException(e);}}
- static JSONObject payload(JSONObject t){JSONObject p=new JSONObject();for(String k:new String[]{"id","title","category","priority","dueAt","remind","status","createdAt","updatedAt"})change(p,k,t.opt(k));return p;}
+ static JSONObject payload(JSONObject t){JSONObject p=new JSONObject();for(String k:new String[]{"id","title","category","priority","dueAt","remind","status","createdAt","updatedAt"})change(p,k,t.opt(k));if(t.has("details")&&!t.optString("details","").trim().isEmpty())change(p,"details",t.optString("details"));return p;}
  private static boolean same(JSONObject a,JSONObject b){return a!=null&&payload(a).toString().equals(payload(b).toString());}
  static synchronized void put(Context c,JSONObject task){put(c,task,true);}
  static synchronized void putSynced(Context c,JSONObject task){put(c,task,false);}
