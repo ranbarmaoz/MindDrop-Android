@@ -1,0 +1,51 @@
+# Changelog
+
+This records the application milestones rather than an exhaustive commit list. Versions are beta releases or development milestones; a source milestone does not imply public APK distribution or physical device certification.
+
+## 3.6-beta.1 — 2026-12-03
+- Custom categories with emoji, task transfers and protected General category.
+- Atomic category deletion reassigns tasks without changing dates, status or alarm runtime.
+- Category-aware conversation, filtering and live queries.
+- Explicit cleanup completion/delete confirmation, with existing recent-action undo.
+
+## 3.5-beta.1
+- Persistent emergency quiet mode shared by scheduling, audio, notifications, overlay and feedback.
+- Resume reschedules future events only, without replaying old alarms.
+
+## 3.4
+- Persistent native floating reminder and in-app fallback; retained acknowledged cards for snooze/completion.
+- Playback ownership, visible-surface watchdog, bounded sound/vibration and mute controls.
+- Separate open versus completed query counts and follow-up correction.
+
+## 3.3
+- Primary exact scheduling and bounded recovery request.
+- Scope/timestamp validation, diagnostics journal and device settings access.
+
+## 3.2
+- Fast deterministic chat path, optional local AI for ambiguous turns, explicit classification/priority.
+- AI on/off switch; validated task-query tool and read-only real-data counts.
+- Improved batch declaration and classification flow.
+
+## 3.1
+- Guided Clear Your Head (ניקוי ראש) review, progress and finish summary.
+- Completion, deletion, rescheduling, skip, undo, feedback sounds and haptic cues.
+
+## 3.0
+- Optional verified on-device Gemma via LiteRT-LM, isolated from scheduling.
+- Compact messenger layout and inline alarm action panel.
+
+## 2.2
+- Confirmed multi-reminder conversation, title/detail validation and expanded reminder controls.
+- Independent reminders with the same timestamps; WhatsApp and follow-up handoff.
+
+## 2.1
+- Account-scoped local-first storage, Supabase Auth and synchronized task rows.
+- Stable signing/update verification and safe deletion confirmation.
+
+## 2.0
+- Adaptive Hebrew RTL interface, light/dark/system themes, keyboard-aware layout and safer parsing.
+
+## 1.0
+- Initial Android native alarm prototype with local task capture and build automation.
+
+See the [Git history](https://github.com/ranbarmaoz/MindDrop-Android/commits/main/) for exact changes.
