@@ -10,11 +10,11 @@ import android.os.Looper;
 final class TaskFeedback {
  private static final Handler MAIN=new Handler(Looper.getMainLooper());
  static void play(Context context,String action){
-  if(!"done".equals(action)&&!"deleted".equals(action))return;
+  if(!java.util.Arrays.asList("done","deleted","rescheduled","restored").contains(action))return;
   Context app=context.getApplicationContext();
   MAIN.post(()->{
    MediaPlayer p=null;
-   try(AssetFileDescriptor fd=app.getResources().openRawResourceFd("done".equals(action)?R.raw.task_done_sound:R.raw.task_delete_sound)){
+   try(AssetFileDescriptor fd=app.getResources().openRawResourceFd("deleted".equals(action)?R.raw.task_delete_sound:R.raw.task_done_sound)){
     p=new MediaPlayer();final MediaPlayer audio=p;
     audio.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
     audio.setDataSource(fd.getFileDescriptor(),fd.getStartOffset(),fd.getLength());

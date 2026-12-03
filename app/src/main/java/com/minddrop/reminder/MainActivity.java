@@ -14,6 +14,10 @@ import android.graphics.Color;
 import org.json.*;
 import java.util.*;
 public class MainActivity extends Activity{
+ // The last explicit task change is reversible while this activity is alive.
+ private JSONObject undoBefore,undoAfter;private String undoScope;private long undoUntil;
+ private void rememberUndo(JSONObject before,JSONObject after){undoBefore=before;undoAfter=after;undoScope=TaskStore.scope(this);undoUntil=SystemClock.elapsedRealtime()+300000L;}
+ private String errorJson(String message){JSONObject e=new JSONObject();TaskStore.change(e,"error",message);return e.toString();}
  private boolean webReady;private LocalAi localAi;private WebView web;private FrameLayout root;private CloudClient cloud;private final Handler timer=new Handler(Looper.getMainLooper());private final Runnable periodic=new Runnable(){public void run(){if(cloud!=null)cloud.sync();timer.postDelayed(this,30000);}};private static final int MIC=41,NOTIFY=42;
  @Override public void onCreate(Bundle b){super.onCreate(b);
   getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
@@ -66,7 +70,26 @@ public class MainActivity extends Activity{
  private void speech(){Intent i=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_LANGUAGE,"he-IL").putExtra(RecognizerIntent.EXTRA_PROMPT,"מה להזכיר לך?");try{startActivityForResult(i,MIC);}catch(Exception e){web.evaluateJavascript("window.speechError && window.speechError()",null);}}
  @Override protected void onActivityResult(int r,int result,Intent data){super.onActivityResult(r,result,data);if(r==MIC&&result==RESULT_OK&&data!=null){ArrayList<String> a=data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);if(a!=null&&!a.isEmpty())web.evaluateJavascript("window.acceptSpeech && window.acceptSpeech("+JSONObject.quote(a.get(0))+")",null);}}
  public final class Bridge {
-  @JavascriptInterface public void playFeedback(String action){TaskFeedback.play(MainActivity.this,action);}
+  @JavascriptInterface public void playFeedback(String action){
+   if(!Arrays.asList("done","deleted","rescheduled","restored").contains(action))return;
+   TaskFeedback.play(MainActivity.this,action);
+   runOnUiThread(()->{if(web!=null)web.performHapticFeedback(Build.VERSION.SDK_INT>=30?("deleted".equals(action)?HapticFeedbackConstants.REJECT:HapticFeedbackConstants.CONFIRM):HapticFeedbackConstants.KEYBOARD_TAP);});
+  }
+  @JavascriptInterface public String undoLastChange(String id,String who){synchronized(TaskStore.class){try{
+   if(!TaskStore.scope(MainActivity.this).equals(who)||!who.equals(undoScope)||undoBefore==null||!id.equals(undoBefore.optString("id"))||SystemClock.elapsedRealtime()>undoUntil)
+    return errorJson("חלף הזמן לביטול הפעולה או שהחשבון השתנה.");
+   JSONObject actual=TaskStore.get(MainActivity.this,id);
+   if(undoAfter==null?actual!=null:actual==null||!TaskStore.payload(actual).toString().equals(TaskStore.payload(undoAfter).toString())||"ringing".equals(actual.optString("alarmState")))
+    return errorJson("המשימה השתנתה מאז הפעולה. לא ניתן לבטל אותה בבטחה.");
+   JSONObject restored=new JSONObject(undoBefore.toString());TaskStore.change(restored,"updatedAt",System.currentTimeMillis());
+   String beforeState=restored.optString("alarmState");
+   if("open".equals(restored.optString("status"))&&restored.optBoolean("remind")&&Arrays.asList("scheduled","permission","failed","missed","ringing").contains(beforeState))
+    AlarmScheduler.schedule(MainActivity.this,restored);
+   else{AlarmScheduler.cancel(MainActivity.this,id);TaskStore.put(MainActivity.this,restored);}
+   undoBefore=null;undoAfter=null;undoScope=null;
+   if(cloud!=null)timer.post(()->cloud.sync());
+   return restored.toString();
+  }catch(Exception e){return errorJson(e.getMessage()==null?"לא ניתן לבטל את הפעולה":e.getMessage());}}}
   @JavascriptInterface public String aiState(){return localAi.state();}
   @JavascriptInterface public String aiDownload(){return localAi.download();}
   @JavascriptInterface public String aiCancelDownload(){return localAi.cancelDownload();}
@@ -102,18 +125,22 @@ public class MainActivity extends Activity{
    // Explicit edits reschedule only if relevant, preserving a stopped alarm on a category/title-only change.
    boolean unchanged=old!=null&&old.optLong("dueAt")==t.optLong("dueAt")&&old.optBoolean("remind")==t.optBoolean("remind")&&old.optString("status").equals(t.optString("status"))&&!input.optBoolean("retry");
    if(unchanged){t.put("alarmState",old.optString("alarmState"));TaskStore.put(MainActivity.this,t);}else{t=AlarmScheduler.schedule(MainActivity.this,t);}
+   if(old!=null&&input.optBoolean("undoable"))rememberUndo(old,t);
    if(cloud!=null)timer.post(()->cloud.sync());
    return t.toString();
   }catch(Exception e){JSONObject err=new JSONObject();TaskStore.change(err,"error",e.getMessage()==null?"שמירה נכשלה":e.getMessage());return err.toString();}}}
   @JavascriptInterface public void removeAsync(String id,String scope){
    runOnUiThread(()->{
+    synchronized(TaskStore.class){
     JSONObject result=new JSONObject();
     try{
      if(!TaskStore.scope(MainActivity.this).equals(scope))throw new IllegalArgumentException("החשבון השתנה, נסה שוב");
      JSONObject old=TaskStore.get(MainActivity.this,id);
      boolean ringing=old!=null&&"ringing".equals(old.optString("alarmState"));
+     if(old==null)throw new IllegalArgumentException("המשימה כבר אינה ברשימה");
      TaskStore.remove(MainActivity.this,id);
      AlarmScheduler.cancel(MainActivity.this,id);
+     rememberUndo(old,null);
      if(ringing){
       if(TaskStore.ringing(MainActivity.this).isEmpty())stopService(new Intent(MainActivity.this,AlarmService.class));
       else startService(new Intent(MainActivity.this,AlarmService.class).setAction("refresh"));
@@ -121,6 +148,7 @@ public class MainActivity extends Activity{
      TaskStore.change(result,"ok",true);if(cloud!=null)cloud.sync();
     }catch(Exception e){TaskStore.change(result,"error",e.getMessage()==null?"המחיקה נכשלה":e.getMessage());}
     if(web!=null)web.evaluateJavascript("window.deleteResult && window.deleteResult("+JSONObject.quote(id)+","+result+")",null);
+    }
    });
   }
  }

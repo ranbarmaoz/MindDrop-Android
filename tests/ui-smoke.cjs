@@ -49,6 +49,50 @@ assert.deepEqual(await page.evaluate(()=>window.feedbackEvents),['deleted','done
 if(shot)await page.screenshot({path:path.join(shot,'minddrop-done-feedback.png')});
 await page.locator('#toggleCompleted').click();assert.equal(await page.locator('.task-row').count(),1);
 assert.deepEqual(errors,[]);
+// Cleanup integration with a native-like bridge: reset with three due/undated tasks and a future task.
+const cleanPage=await browser.newPage({viewport:{width:393,height:785},deviceScaleFactor:1,isMobile:true,hasTouch:true,reducedMotion:"reduce"});
+const cleanErrors=[];cleanPage.on('pageerror',err=>cleanErrors.push(err.message));
+await cleanPage.addInitScript(()=>{
+ const now=Date.now(),base={details:'פירוט בדיקה',status:'open',category:'personal',priority:'important',remind:true,alarmState:'missed',createdAt:now-86400000};
+ let tasks=[{...base,id:'c1',title:'משימה ישנה',dueAt:now-86400000},{...base,id:'c2',title:'משימה באיחור',dueAt:now-3600000},{...base,id:'c3',title:'משימה ללא מועד',dueAt:null,remind:false,alarmState:'none'},{...base,id:'c4',title:'משימה עתידית',dueAt:now+86400000,alarmState:'scheduled'},{...base,id:'c5',title:'משימה שבוצעה',dueAt:now-86400000,status:'done',remind:false,alarmState:'none'}],undo=null;
+ window.cleanFeedback=[];
+ window.MindDropNative={tasks:()=>JSON.stringify(tasks),permissions:()=>JSON.stringify({exact:true,notifications:true,fullScreen:true}),setTheme:()=>{},playFeedback:k=>window.cleanFeedback.push(k),
+ save:raw=>{const v=JSON.parse(raw),old=tasks.find(t=>t.id===v.id);if(v.undoable)undo=old;v.alarmState=v.remind?'scheduled':'none';tasks=[...tasks.filter(t=>t.id!==v.id),v];return JSON.stringify(v)},
+ removeAsync:id=>{undo=tasks.find(t=>t.id===id);tasks=tasks.filter(t=>t.id!==id);setTimeout(()=>window.deleteResult(id,{ok:true}),30)},
+ undoLastChange:id=>{if(!undo||undo.id!==id)return JSON.stringify({error:'אין פעולה לביטול'});const old=undo;undo=null;tasks=[...tasks.filter(x=>x.id!==id),old];return JSON.stringify(old)}
+ };
+});
+await cleanPage.goto(pathToFileURL(path.join(__dirname,'../app/src/main/assets/index.html')).href);
+await cleanPage.locator('nav button[data-screen=overview]').click();
+assert.match(await cleanPage.locator('.cleanup-entry').textContent(),/3 משימות/);
+if(shot)await cleanPage.screenshot({path:path.join(shot,'minddrop-cleanup-entry.png')});
+await cleanPage.getByRole('button',{name:'התחל ניקוי ראש'}).click();
+assert.equal(await cleanPage.locator('.cleanup-card h2').textContent(),'משימה ישנה');
+assert.equal(await cleanPage.locator('nav button[data-screen=overview]').getAttribute('aria-current'),'page');
+if(shot)await cleanPage.screenshot({path:path.join(shot,'minddrop-cleanup-card.png')});
+await cleanPage.locator('.cleanup-actions .done').click();assert.equal(await cleanPage.locator('.cleanup-card h2').textContent(),'משימה באיחור');
+assert.match(await cleanPage.locator('.cleanup-meter-label').textContent(),/1 מתוך 3/);
+await cleanPage.locator('.cleanup-undo button').click();assert.equal(await cleanPage.locator('.cleanup-card h2').textContent(),'משימה ישנה');
+assert.equal(await cleanPage.locator('.cleanup-meter progress').evaluate(el=>el.value),0);
+await cleanPage.locator('.cleanup-actions .delete').click();await cleanPage.locator('#cancelDelete').click();
+assert.equal(await cleanPage.locator('.cleanup-card h2').textContent(),'משימה ישנה');
+await cleanPage.locator('.cleanup-actions .delete').click();await cleanPage.locator('#confirmDelete').click();
+await cleanPage.waitForFunction(()=>document.querySelector('.cleanup-card h2')?.textContent==='משימה באיחור');
+assert.equal(await cleanPage.evaluate(()=>JSON.parse(window.MindDropNative.tasks()).some(t=>t.id==='c1')),false);
+await cleanPage.locator('.cleanup-undo button').click();assert.equal(await cleanPage.locator('.cleanup-card h2').textContent(),'משימה ישנה');
+assert.equal(await cleanPage.evaluate(()=>JSON.parse(window.MindDropNative.tasks()).some(t=>t.id==='c1')),true);
+await cleanPage.locator('.cleanup-actions .done').click();
+await cleanPage.locator('.cleanup-actions .date').click();await cleanPage.locator('[data-cleanup-minutes="60"]').click();
+await cleanPage.locator('#cleanupRemind').check();await cleanPage.locator('#cleanupDateForm button[type=submit]').click();
+assert.equal(await cleanPage.locator('.cleanup-card h2').textContent(),'משימה ללא מועד');assert.match(await cleanPage.locator('.cleanup-meter-label').textContent(),/2 מתוך 3/);
+await cleanPage.locator('#cleanupBack').click();await cleanPage.getByRole('button',{name:'המשך ניקוי ראש'}).click();assert.equal(await cleanPage.locator('.cleanup-card h2').textContent(),'משימה ללא מועד');
+await cleanPage.setViewportSize({width:320,height:568});assert.ok(await cleanPage.locator('.cleanup-card').evaluate(el=>el.scrollWidth<=el.clientWidth+1));await cleanPage.locator('.cleanup-actions .skip').click();
+assert.match(await cleanPage.locator('.cleanup-celebrate').textContent(),/טיפלת ב-2 משימות/);
+assert.match(await cleanPage.locator('.cleanup-celebrate').textContent(),/1 דולגו/);
+const cleaned=await cleanPage.evaluate(()=>JSON.parse(window.MindDropNative.tasks()));assert.equal(cleaned.find(t=>t.id==='c1').status,'done');assert.ok(cleaned.find(t=>t.id==='c2').dueAt>Date.now());assert.equal(cleaned.find(t=>t.id==='c2').alarmState,'scheduled');assert.equal(cleaned.find(t=>t.id==='c3').dueAt,null);
+assert.deepEqual(await cleanPage.evaluate(()=>window.cleanFeedback),['done','restored','deleted','restored','done','rescheduled']);
+if(shot){await cleanPage.setViewportSize({width:393,height:785});await cleanPage.screenshot({path:path.join(shot,'minddrop-cleanup-finish.png')});}
+assert.deepEqual(cleanErrors,[]);
 const aiPage=await browser.newPage({viewport:{width:393,height:785},deviceScaleFactor:1,isMobile:true,hasTouch:true,reducedMotion:"reduce"});
 const aiErrors=[];aiPage.on('pageerror',err=>aiErrors.push(err.message));
 await aiPage.addInitScript(()=>{
