@@ -14,7 +14,7 @@ import android.graphics.Color;
 import org.json.*;
 import java.util.*;
 public class MainActivity extends Activity{
- private WebView web;private FrameLayout root;private static final int MIC=41,NOTIFY=42;
+ private WebView web;private FrameLayout root;private CloudClient cloud;private final Handler timer=new Handler(Looper.getMainLooper());private final Runnable periodic=new Runnable(){public void run(){if(cloud!=null)cloud.sync();timer.postDelayed(this,30000);}};private static final int MIC=41,NOTIFY=42;
  @Override public void onCreate(Bundle b){super.onCreate(b);
   getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
   root=new FrameLayout(this);root.setBackgroundColor(Color.rgb(246,247,251));
@@ -35,6 +35,7 @@ public class MainActivity extends Activity{
    getWindow().setStatusBarColor(Color.rgb(246,247,251));getWindow().setNavigationBarColor(Color.rgb(246,247,251));
   }
   root.addView(web,new FrameLayout.LayoutParams(-1,-1));setContentView(root);root.requestApplyInsets();setTheme(false);
+  cloud=new CloudClient(this,()->{if(web!=null)web.evaluateJavascript("window.cloudChanged && window.cloudChanged()",null);});
   web.loadUrl("file:///android_asset/index.html");
  }
  private void setTheme(boolean dark){
@@ -48,7 +49,8 @@ public class MainActivity extends Activity{
    getWindow().getDecorView().setSystemUiVisibility(dark?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
   }
  }
- @Override protected void onResume(){super.onResume();AlarmScheduler.reconcilePermissions(this);if(web!=null)web.post(()->web.evaluateJavascript("window.refreshFromNative && window.refreshFromNative()",null));}
+ @Override protected void onResume(){super.onResume();AlarmScheduler.reconcilePermissions(this);if(web!=null)web.post(()->web.evaluateJavascript("window.refreshFromNative && window.refreshFromNative()",null));if(cloud!=null){cloud.sync();cloud.checkUpdate(false);}timer.removeCallbacks(periodic);timer.postDelayed(periodic,30000);}
+ @Override protected void onPause(){timer.removeCallbacks(periodic);super.onPause();}
  @Override public void onRequestPermissionsResult(int r,String[] p,int[] grants){super.onRequestPermissionsResult(r,p,grants);if(web!=null)web.evaluateJavascript("window.refreshFromNative && window.refreshFromNative()",null);}
  private void setup(){if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},NOTIFY);return;}
   if(!AlarmScheduler.notificationsAllowed(this)){startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));return;}
@@ -59,12 +61,19 @@ public class MainActivity extends Activity{
  @Override protected void onActivityResult(int r,int result,Intent data){super.onActivityResult(r,result,data);if(r==MIC&&result==RESULT_OK&&data!=null){ArrayList<String> a=data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);if(a!=null&&!a.isEmpty())web.evaluateJavascript("window.acceptSpeech && window.acceptSpeech("+JSONObject.quote(a.get(0))+")",null);}}
  public final class Bridge {
   @JavascriptInterface public String tasks(){return TaskStore.all(MainActivity.this).toString();}
+  @JavascriptInterface public String accountState(){return cloud.state().toString();}
+  @JavascriptInterface public void accountLogin(String email,String password,boolean signup){cloud.login(email,password,signup);}
+  @JavascriptInterface public void accountLogout(){cloud.logout();}
+  @JavascriptInterface public void importGuest(){cloud.importGuest();}
+  @JavascriptInterface public void syncTasks(){cloud.sync();}
+  @JavascriptInterface public void checkUpdates(){cloud.checkUpdate(true);}
+  @JavascriptInterface public void downloadUpdate(){cloud.downloadUpdate();}
   @JavascriptInterface public String permissions(){JSONObject p=new JSONObject();TaskStore.change(p,"exact",AlarmScheduler.exactAllowed(MainActivity.this));TaskStore.change(p,"notifications",AlarmScheduler.notificationsAllowed(MainActivity.this));TaskStore.change(p,"fullScreen",Build.VERSION.SDK_INT<34||getSystemService(NotificationManager.class).canUseFullScreenIntent());return p.toString();}
   @JavascriptInterface public void setTheme(boolean dark){runOnUiThread(()->MainActivity.this.setTheme(dark));}
   @JavascriptInterface public void requestSetup(){runOnUiThread(()->setup());}
   @JavascriptInterface public void dictate(){runOnUiThread(()->speech());}
-  @JavascriptInterface public String save(String json){try{
-   JSONObject input=new JSONObject(json);String title=input.optString("title").trim();if(title.isEmpty()||title.length()>1000)throw new IllegalArgumentException("כותרת לא תקינה");
+  @JavascriptInterface public String save(String json){synchronized(TaskStore.class){try{
+   JSONObject input=new JSONObject(json);if(!TaskStore.scope(MainActivity.this).equals(input.optString("scope",TaskStore.scope(MainActivity.this))))throw new IllegalArgumentException("החשבון השתנה, נסה שוב");String title=input.optString("title").trim();if(title.isEmpty()||title.length()>1000)throw new IllegalArgumentException("כותרת לא תקינה");
    String id=input.optString("id","");JSONObject old=id.isEmpty()?null:TaskStore.get(MainActivity.this,id);if(old!=null&&"ringing".equals(old.optString("alarmState")))throw new IllegalArgumentException("עצור את הצלצול לפני עריכה");
    JSONObject t=new JSONObject();t.put("id",old==null?UUID.randomUUID().toString():id);t.put("title",title);
    String cat=input.optString("category","other");if(!Arrays.asList("work","home","study","recovery","personal","idea","other").contains(cat))cat="other";t.put("category",cat);
@@ -73,8 +82,26 @@ public class MainActivity extends Activity{
    // Explicit edits reschedule only if relevant, preserving a stopped alarm on a category/title-only change.
    boolean unchanged=old!=null&&old.optLong("dueAt")==t.optLong("dueAt")&&old.optBoolean("remind")==t.optBoolean("remind")&&old.optString("status").equals(t.optString("status"))&&!input.optBoolean("retry");
    if(unchanged){t.put("alarmState",old.optString("alarmState"));TaskStore.put(MainActivity.this,t);}else{t=AlarmScheduler.schedule(MainActivity.this,t);}
+   if(cloud!=null)timer.post(()->cloud.sync());
    return t.toString();
-  }catch(Exception e){JSONObject err=new JSONObject();TaskStore.change(err,"error",e.getMessage()==null?"שמירה נכשלה":e.getMessage());return err.toString();}}
-  @JavascriptInterface public String remove(String id){try{JSONObject old=TaskStore.get(MainActivity.this,id);if(old!=null&&"ringing".equals(old.optString("alarmState")))throw new IllegalArgumentException("עצור את הצלצול לפני מחיקה");AlarmScheduler.cancel(MainActivity.this,id);TaskStore.remove(MainActivity.this,id);return "{\"ok\":true}";}catch(Exception e){JSONObject err=new JSONObject();TaskStore.change(err,"error",e.getMessage());return err.toString();}}
+  }catch(Exception e){JSONObject err=new JSONObject();TaskStore.change(err,"error",e.getMessage()==null?"שמירה נכשלה":e.getMessage());return err.toString();}}}
+  @JavascriptInterface public void removeAsync(String id,String scope){
+   runOnUiThread(()->{
+    JSONObject result=new JSONObject();
+    try{
+     if(!TaskStore.scope(MainActivity.this).equals(scope))throw new IllegalArgumentException("החשבון השתנה, נסה שוב");
+     JSONObject old=TaskStore.get(MainActivity.this,id);
+     boolean ringing=old!=null&&"ringing".equals(old.optString("alarmState"));
+     TaskStore.remove(MainActivity.this,id);
+     AlarmScheduler.cancel(MainActivity.this,id);
+     if(ringing){
+      if(TaskStore.ringing(MainActivity.this).isEmpty())stopService(new Intent(MainActivity.this,AlarmService.class));
+      else startService(new Intent(MainActivity.this,AlarmService.class).setAction("refresh"));
+     }
+     TaskStore.change(result,"ok",true);if(cloud!=null)cloud.sync();
+    }catch(Exception e){TaskStore.change(result,"error",e.getMessage()==null?"המחיקה נכשלה":e.getMessage());}
+    if(web!=null)web.evaluateJavascript("window.deleteResult && window.deleteResult("+JSONObject.quote(id)+","+result+")",null);
+   });
+  }
  }
 }

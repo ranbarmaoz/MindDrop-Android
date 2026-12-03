@@ -4,19 +4,24 @@ const $=id=>document.getElementById(id), native=window.MindDropNative;
 const cats={work:{name:"עבודה",icon:'<rect x="3" y="7" width="18" height="13" rx="3"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18"/>'},home:{name:"בית ומשפחה",icon:'<path d="m3 11 9-8 9 8M5 10v10h14V10M10 20v-6h4v6"/>'},study:{name:"לימודים",icon:'<path d="M12 6C9 3 5 3 3 4v15c3-1 6 0 9 2 3-2 6-3 9-2V4c-3-1-6 0-9 2ZM12 6v15"/>'},recovery:{name:"החלמה",icon:'<path d="M12 20 4.7 12.6a5 5 0 0 1 7.3-6.8 5 5 0 0 1 7.3 6.8Z"/>'},personal:{name:"אישי",icon:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>'},idea:{name:"רעיונות",icon:'<path d="M9 18h6M10 21h4M8 14a6 6 0 1 1 8 0l-1 2H9Z"/>'},other:{name:"אחר",icon:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'}};
 const priorities={urgent:"דחוף וחשוב",important:"חשוב אבל לא דחוף",low:"לא קריטי"};
 const statusNames={scheduled:"צלצול מתוזמן",ringing:"מצלצל כעת",stopped:"הצלצול נעצר",cancelled:"התזכורת בוטלה",permission:"נדרשת הרשאה להפעלת צלצול",failed:"הצלצול לא תוזמן",missed:"מועד הצלצול חלף",none:"לא הוגדר צלצול"};
-const safe=(key,def)=>{try{return JSON.parse(localStorage.getItem(key)||"null")??def}catch{return def}};
-const persist=(key,v)=>{try{localStorage.setItem(key,JSON.stringify(v))}catch{}};
-let theme=safe("minddrop.theme","system");let tasks=[],messages=safe("minddrop.chat",[]),pending=safe("minddrop.pending",null),mode=safe("minddrop.mode","auto"),current="chat",editId=null,completed=false,permissions={exact:false,notifications:false,fullScreen:false},toastTimer;
+function getCloud(){try{return native?.accountState?JSON.parse(native.accountState()):{scope:"guest",signedIn:false,version:"2.1",guestCount:0}}catch{return {scope:"guest",signedIn:false,version:"2.1",guestCount:0}}}
+let cloud=getCloud(),scope=cloud.scope||"guest",importPending=false;
+const scoped=(key,who=scope)=>who==="guest"?key:who+"."+key;
+const safe=(key,def,who=scope)=>{try{return JSON.parse(localStorage.getItem(scoped(key,who))||"null")??def}catch{return def}};
+const persist=(key,v)=>{try{localStorage.setItem(scoped(key),JSON.stringify(v))}catch{}};
+let theme=safe("minddrop.theme","system");let tasks=[],messages=safe("minddrop.chat",[]),pending=safe("minddrop.pending",null),mode=safe("minddrop.mode","auto"),current="chat",editId=null,completed=false,permissions={exact:false,notifications:false,fullScreen:false},toastTimer,deleteTarget=null;
 function node(tag,cls,txt){const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n}
 function button(label,cls,fn){const b=node("button",cls,label);b.type="button";b.addEventListener("click",fn);return b}
 function tell(text){const t=$("toast");t.textContent=text;t.classList.remove("hidden");clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.add("hidden"),4400)}
 function readTasks(){try{tasks=native?JSON.parse(native.tasks()):safe("minddrop.preview",[]);permissions=native?JSON.parse(native.permissions()):{exact:false,notifications:false,fullScreen:false}}catch{tell("לא ניתן לטעון את הנתונים.")}}
-function save(t){let result;if(native){result=JSON.parse(native.save(JSON.stringify(t)));if(result.error)throw Error(result.error)}else{const old=tasks.find(x=>x.id===t.id);result={...t,id:old?.id||crypto.randomUUID(),createdAt:old?.createdAt||Date.now(),alarmState:t.remind?"failed":"none"};tasks=[...tasks.filter(x=>x.id!==result.id),result];persist("minddrop.preview",tasks)}readTasks();return result}
-function remove(id){if(native){const r=JSON.parse(native.remove(id));if(r.error)throw Error(r.error)}else{tasks=tasks.filter(t=>t.id!==id);persist("minddrop.preview",tasks)}readTasks()}
+function save(t){let result;if(native){result=JSON.parse(native.save(JSON.stringify({...t,scope})));if(result.error)throw Error(result.error)}else{const old=tasks.find(x=>x.id===t.id);result={...t,id:old?.id||crypto.randomUUID(),createdAt:old?.createdAt||Date.now(),alarmState:t.remind?"failed":"none"};tasks=[...tasks.filter(x=>x.id!==result.id),result];persist("minddrop.preview",tasks)}readTasks();return result}
+let deleteRequest=null;
+window.deleteResult=(id,result)=>{if(!deleteRequest||deleteRequest.id!==id)return;const req=deleteRequest;deleteRequest=null;if(result.error)req.reject(Error(result.error));else req.resolve()};
+async function remove(id){if(native){if(native.removeAsync){await new Promise((resolve,reject)=>{deleteRequest={id,resolve,reject};try{native.removeAsync(id,scope)}catch(e){deleteRequest=null;reject(e)}})}else{const r=JSON.parse(native.remove(id));if(r.error)throw Error(r.error)}}else{tasks=tasks.filter(t=>t.id!==id);persist("minddrop.preview",tasks)}readTasks()}
 function formatted(at){if(!at)return "ללא מועד";const d=new Date(at),now=new Date(),tom=new Date(now);tom.setDate(tom.getDate()+1);const k=MindParser.dateKey(d),date=k===MindParser.dateKey(now)?"היום":k===MindParser.dateKey(tom)?"מחר":d.toLocaleDateString("he-IL",{weekday:"long",day:"numeric",month:"long",year:d.getFullYear()!==now.getFullYear()?"numeric":undefined});return date+" · "+d.toLocaleTimeString("he-IL",{hour:"2-digit",minute:"2-digit",hour12:false})}
 function inputDate(at){if(!at)return "";const d=new Date(at);return MindParser.dateKey(d)+"T"+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")}
 function addMessage(m){messages.push(m);if(messages.length>120)messages=messages.slice(-120);persist("minddrop.chat",messages);renderChat()}
-function renderChat(){const wrap=$("messages");wrap.replaceChildren();for(const m of messages){const b=node("div","bubble "+(m.role==="user"?"user":"bot"));if(m.taskId){const t=tasks.find(x=>x.id===m.taskId);if(t){b.classList.add("task");const state=t.status==="done"?"בוצע":t.alarmState==="scheduled"?"התזכורת נקבעה":t.remind?statusNames[t.alarmState]||"הצלצול לא תוזמן":"המשימה נשמרה";b.append(node("div","status "+(t.remind&&["failed","permission","missed"].includes(t.alarmState)?"warn":""),state),node("span","task-title",t.title),node("div","time",formatted(t.dueAt)));if(m.tentative)b.append(node("div","time","בחרתי 12:00 כברירת מחדל"));const footer=node("div","task-card-footer");footer.append(node("span","category-tag",cats[t.category]?.name||"אחר"),button("עריכה","chip",()=>edit(t.id)));b.append(footer);if(t.alarmState==="permission")b.append(button("הפעל הרשאות","chip",showSetup))}else b.append(node("div","","המשימה אינה נמצאת עוד ברשימה."))}else b.textContent=m.text||"";wrap.append(b)}
+function renderChat(){const wrap=$("messages");wrap.replaceChildren();for(const m of messages){const b=node("div","bubble "+(m.role==="user"?"user":"bot"));if(m.taskId){const t=tasks.find(x=>x.id===m.taskId);if(t){b.classList.add("task");const state=t.status==="done"?"בוצע":t.alarmState==="scheduled"?"התזכורת נקבעה":t.remind?statusNames[t.alarmState]||"הצלצול לא תוזמן":"המשימה נשמרה";b.append(node("div","status "+(t.remind&&["failed","permission","missed"].includes(t.alarmState)?"warn":""),state),node("span","task-title",t.title),node("div","time",formatted(t.dueAt)));if(m.tentative)b.append(node("div","time","בחרתי 12:00 כברירת מחדל"));const footer=node("div","task-card-footer");footer.append(node("span","category-tag",cats[t.category]?.name||"אחר"),button("עריכה","chip",()=>edit(t.id)));b.append(footer);if(t.alarmState==="permission")b.append(button("הפעל הרשאות","chip",showSetup))}else continue}else b.textContent=m.text||"";wrap.append(b)}
  if(pending&&!pending.needsTitle){const q=node("div","quick-actions");if(pending.date)q.append(button("לא משנה, 12:00","chip",()=>send("לא משנה")));q.append(button("בלי תזכורת","chip",()=>send("בלי תזכורת")),button("ביטול","chip",()=>send("בטל")));wrap.append(q)}
  $("welcome").classList.toggle("hidden",messages.length>0);$("chatDay").classList.toggle("hidden",!messages.length);requestAnimationFrame(scrollBottom);
 }
@@ -38,7 +43,7 @@ function groupLabel(t){if(!t.dueAt)return "ללא מועד מוגדר";const d=n
 function renderTimeline(){const wrap=$("timelineBody");wrap.replaceChildren();const cat=$("filterCategory").value,pri=$("filterPriority").value;const filtered=tasks.filter(t=>(completed?t.status==="done":t.status!=="done")&&(cat==="all"||cat===t.category)&&(pri==="all"||pri===t.priority)).sort((a,b)=>(a.dueAt??Number.MAX_SAFE_INTEGER)-(b.dueAt??Number.MAX_SAFE_INTEGER)||b.createdAt-a.createdAt);if(!filtered.length){wrap.append(node("div","empty","אין כאן משימות כרגע. אפשר להוסיף משימה במסך השיחה."));return}
  const groups=new Map();for(const t of filtered){const key=groupLabel(t);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(t)}for(const [key,arr]of groups){wrap.append(node("h3","group-title",key));const g=node("div","task-group");for(const t of arr){const row=node("article","task-row "+(t.status==="done"?"done":""));const main=button("","task-main",()=>edit(t.id));main.append(node("strong","",t.title));const meta=node("div","meta");meta.append(node("span","",cats[t.category]?.name||"אחר"),node("span","",priorities[t.priority]||""));main.append(meta);if(t.remind||t.alarmState==="cancelled")main.append(node("div","alarm-state "+(["permission","failed","missed"].includes(t.alarmState)?"warn":""),statusNames[t.alarmState]||""));row.append(node("div","stripe "+t.priority),main,node("span","due",t.dueAt?new Date(t.dueAt).toLocaleTimeString("he-IL",{hour:"2-digit",minute:"2-digit",hour12:false}):""));g.append(row)}wrap.append(g)}}
 function changeScreen(name){current=name;document.querySelectorAll(".screen").forEach(e=>e.classList.toggle("active",e.id===name));document.querySelectorAll("nav button").forEach(e=>{e.classList.toggle("selected",e.dataset.screen===name);e.setAttribute("aria-current",e.dataset.screen===name?"page":"false")});if(name==="timeline")renderTimeline();if(name==="overview")renderOverview();if(name==="chat")renderChat()}
-function edit(id){const t=tasks.find(t=>t.id===id);if(!t)return;editId=id;$("editTitle").value=t.title;$("editCategory").value=t.category;$("editPriority").value=t.priority;$("editDue").value=inputDate(t.dueAt);$("editRemind").checked=!!t.remind;$("editInfo").textContent=t.remind?statusNames[t.alarmState]||"":"";$("retry").disabled=!t.remind||!t.dueAt||t.dueAt<=Date.now()||t.status==="done";$("markDone").textContent=t.status==="done"?"פתח מחדש":"בוצע";$("editor").showModal()}
+function edit(id){const t=tasks.find(t=>t.id===id);if(!t)return;editId=id;$("editTitle").value=t.title;$("editCategory").value=t.category;$("editPriority").value=t.priority;$("editDue").value=inputDate(t.dueAt);$("editRemind").checked=!!t.remind;$("editInfo").textContent=t.remind?statusNames[t.alarmState]||"":"";$("retry").disabled=!t.remind||!t.dueAt||t.dueAt<=Date.now()||t.status==="done";$("markDone").querySelector("span").textContent=t.status==="done"?"פתח מחדש":"סמן כבוצע";$("editor").showModal()}
 function saveEditor(retry=false,complete=false){const old=tasks.find(x=>x.id===editId);if(!old)return;let due=$("editDue").value?new Date($("editDue").value).getTime():null;
  // datetime-local has minute precision. Preserve the original seconds if the user didn't change the displayed time.
  if($("editDue").value===inputDate(old.dueAt))due=old.dueAt;
@@ -46,9 +51,43 @@ function saveEditor(retry=false,complete=false){const old=tasks.find(x=>x.id===e
  try{const t=save({...old,title:$("editTitle").value.trim(),category:$("editCategory").value,priority:$("editPriority").value,dueAt:due,remind:complete&&old.status!=="done"?false:$("editRemind").checked,status:complete?(old.status==="done"?"open":"done"):old.status,retry});$("editor").close();refresh();tell(t.remind?statusNames[t.alarmState]||"נשמר":"המשימה נשמרה")}catch(e){$("editInfo").textContent=e.message}}
 function renderPermissions(){const banner=$("permissionBanner");banner.replaceChildren();if(!native){banner.classList.remove("hidden");banner.append(node("span","","מצב הדגמה בלבד. האתר אינו יכול להפעיל שעון מעורר בטלפון."));}else if(!permissions.exact||!permissions.notifications){banner.classList.remove("hidden");banner.append(node("span","","כדי שהטלפון יצלצל, יש להפעיל הרשאות."),button("הפעל", "",showSetup))}else banner.classList.add("hidden");
  const box=$("setupStatus");box.replaceChildren();for(const [label,ok]of [["תזמונים מדויקים",permissions.exact],["התראות וצליל",permissions.notifications],["הצגה במסך נעול",permissions.fullScreen]]){const r=node("div","setup-row");r.append(node("span","",label),node("span",ok?"ok":"no",ok?"מאושר":"חסר אישור"));box.append(r)}$("allow").disabled=!native||(permissions.exact&&permissions.notifications&&permissions.fullScreen);$("tryAlarm").disabled=!native||!permissions.exact||!permissions.notifications}
-function showSetup(){readTasks();renderPermissions();if(!$("setup").open)$("setup").showModal()}
+function showSetup(){readTasks();renderPermissions();cloud=getCloud();renderCloud();if(!$("setup").open)$("setup").showModal()}
 function refresh(){readTasks();renderPermissions();renderOverview();renderTimeline();renderChat()}
-window.refreshFromNative=refresh;window.acceptSpeech=text=>{$("input").value=text;resizeInput();$("input").focus()};window.speechError=()=>tell("הכתבה אינה זמינה כרגע. אפשר להשתמש במיקרופון של המקלדת.");
+function renderCloud(){
+ const signed=!!cloud.signedIn&&scope!=="guest";
+ $("accountLabel").textContent=signed?cloud.email:"חשבון אישי";
+ $("accountText").textContent=signed?cloud.syncStatus||"חשבון מחובר":"התחבר כדי לגבות את המשימות";
+ $("openAccount").textContent=signed?"ניהול חשבון":"כניסה לחשבון";
+ $("syncNow").classList.toggle("hidden",!signed);$("syncNow").disabled=!!cloud.syncing||!!cloud.busy;
+ $("importLocal").classList.toggle("hidden",!signed||!cloud.guestCount);
+ $("signedOut").classList.toggle("hidden",signed);$("signedIn").classList.toggle("hidden",!signed);
+ $("signedInEmail").textContent=cloud.email||"";$("syncDetail").textContent=cloud.syncStatus||"";
+ $("installedVersion").textContent=cloud.version||"2.1";
+ $("accountNotice").textContent=cloud.notice||"";$("cloudNotice").textContent=cloud.notice||"";
+ $("loginButton").disabled=!!cloud.busy||!native?.accountLogin;$("signupButton").disabled=$("loginButton").disabled;
+ $("logoutButton").disabled=!!cloud.busy;$("checkUpdates").disabled=!!cloud.busy||!native?.checkUpdates;
+ $("downloadUpdate").classList.toggle("hidden",!cloud.update);$("downloadUpdate").disabled=!!cloud.busy;
+ $("updateInfo").textContent=cloud.update?"גרסה "+cloud.update.version_name+" זמינה. "+(cloud.update.notes||""):"בדוק אם קיימת גרסה חדשה.";
+}
+function showImport(){if(!$("importDialog").open){$("importDescription").textContent="יש "+cloud.guestCount+" משימות מקומיות. להעביר אותן לחשבון "+cloud.email+"?";$("importDialog").showModal()}}
+window.cloudChanged=()=>{
+ const old=cloud,prevScope=scope;cloud=getCloud();scope=cloud.scope||"guest";
+ if(prevScope!==scope){
+  for(const id of ["editor","deleteConfirm","accountDialog","setup","logoutDialog","importDialog"])if($(id).open)$(id).close();
+  messages=safe("minddrop.chat",[]);pending=safe("minddrop.pending",null);theme=safe("minddrop.theme","system");mode=safe("minddrop.mode","auto");$("mode").value=mode;
+  $("input").value="";resizeInput();applyTheme();changeScreen("chat");refresh();
+  if(cloud.signedIn&&cloud.guestCount>0)showImport();
+ }else if(old.syncing&&!cloud.syncing)refresh();
+ if(importPending&&cloud.guestCount===0&&scope!=="guest"){
+  importPending=false;
+  const prior=safe("minddrop.chat",[],"guest"),migrated=prior.filter(m=>m.taskId);
+  if(migrated.length){messages=[...messages,...migrated].slice(-120);persist("minddrop.chat",messages)}
+  for(const k of ["minddrop.chat","minddrop.pending"])try{localStorage.removeItem(k)}catch{}
+  refresh();
+ }
+ renderCloud();
+};
+window.refreshFromNative=()=>{refresh();window.cloudChanged()};window.acceptSpeech=text=>{$("input").value=text;resizeInput();$("input").focus()};window.speechError=()=>tell("הכתבה אינה זמינה כרגע. אפשר להשתמש במיקרופון של המקלדת.");
 document.querySelectorAll("nav button").forEach(b=>b.addEventListener("click",()=>changeScreen(b.dataset.screen)));
 document.querySelectorAll("[data-example]").forEach(b=>b.addEventListener("click",()=>{$("input").value=b.dataset.example;resizeInput();$("input").focus()}));
 $("composer").addEventListener("submit",e=>{e.preventDefault();let t=$("input").value;$("input").value="";resizeInput();send(t)});
@@ -61,10 +100,30 @@ window.addEventListener("resize",updateViewport);window.visualViewport?.addEvent
 document.querySelectorAll("button[data-theme]").forEach(b=>b.onclick=()=>{theme=b.dataset.theme;persist("minddrop.theme",theme);applyTheme()});
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change",applyTheme);
 applyTheme();
+$("openAccount").onclick=()=>{cloud=getCloud();renderCloud();$("accountDialog").showModal()};
+$("closeAccount").onclick=()=>{$("accountPassword").value="";$("accountDialog").close()};
+$("continueLocal").onclick=$("closeAccount").onclick;
+function authSubmit(signup){if(!$("accountForm").reportValidity())return;const pwd=$("accountPassword").value;native?.accountLogin($("accountEmail").value,pwd,signup);$("accountPassword").value="";$("accountNotice").textContent=signup?"יוצר חשבון...":"מתחבר..."}
+$("accountForm").onsubmit=e=>{e.preventDefault();authSubmit(false)};
+$("signupButton").onclick=()=>authSubmit(true);
+$("syncNow").onclick=()=>native?.syncTasks();
+$("importLocal").onclick=showImport;$("skipImport").onclick=()=>$("importDialog").close();
+$("confirmImport").onclick=()=>{importPending=true;$("importDialog").close();native?.importGuest()};
+$("logoutButton").onclick=()=>$("logoutDialog").showModal();$("cancelLogout").onclick=()=>$("logoutDialog").close();
+$("confirmLogout").onclick=()=>{$("logoutDialog").close();native?.accountLogout()};
+$("checkUpdates").onclick=()=>native?.checkUpdates();$("downloadUpdate").onclick=()=>native?.downloadUpdate();
 $("settings").onclick=showSetup;$("closeSetup").onclick=()=>$("setup").close();$("allow").onclick=()=>native?.requestSetup();
 $("tryAlarm").onclick=()=>{try{const t=save({title:"בדיקת צלצול MindDrop",category:"other",priority:"urgent",dueAt:Date.now()+30000,remind:true,status:"open"});refresh();$("setup").close();tell(t.alarmState==="scheduled"?"נקבע צלצול בעוד 30 שניות. נעל את המסך.":statusNames[t.alarmState]||"הצלצול לא תוזמן")}catch(e){tell(e.message)}};
 $("mode").value=mode;$("mode").onchange=()=>{mode=$("mode").value;persist("minddrop.mode",mode);renderOverview()};
 options($("filterCategory"),cats,"כל הקטגוריות");options($("filterPriority"),priorities,"כל העדיפויות");options($("editCategory"),cats);options($("editPriority"),priorities);
 $("filterCategory").onchange=renderTimeline;$("filterPriority").onchange=renderTimeline;$("toggleCompleted").onclick=()=>{completed=!completed;$("toggleCompleted").textContent=completed?"בוצעו":"פתוחות";$("toggleCompleted").setAttribute("aria-pressed",String(completed));renderTimeline()};
-$("editorForm").onsubmit=e=>{e.preventDefault();saveEditor()};$("closeEditor").onclick=()=>$("editor").close();$("retry").onclick=()=>saveEditor(true);$("markDone").onclick=()=>saveEditor(false,true);$("delete").onclick=()=>{if(confirm("למחוק את המשימה ואת הצלצול העתידי שלה?")){try{remove(editId);$("editor").close();refresh();tell("המשימה נמחקה")}catch(e){$("editInfo").textContent=e.message}}};refresh();setInterval(()=>{if(current==="overview")renderOverview();if(current==="timeline")renderTimeline()},60000);
+$("editorForm").onsubmit=e=>{e.preventDefault();saveEditor()};$("closeEditor").onclick=()=>$("editor").close();$("retry").onclick=()=>saveEditor(true);$("markDone").onclick=()=>{const t=tasks.find(x=>x.id===editId);if(!t)return;try{const done=t.status!=="done";save({...t,status:done?"done":"open",remind:false});$("editor").close();refresh();tell(done?"סומן כבוצע":"המשימה נפתחה מחדש")}catch(e){$("editInfo").textContent=e.message}};
+$("delete").onclick=()=>{const t=tasks.find(x=>x.id===editId);if(!t)return;deleteTarget=t.id;$("deleteTaskName").textContent=t.title;$("deleteError").textContent="";$("deleteConfirm").showModal();$("cancelDelete").focus()};
+$("cancelDelete").onclick=()=>$("deleteConfirm").close();
+$("deleteConfirm").addEventListener("cancel",e=>{if(deleteRequest)e.preventDefault()});
+$("deleteConfirm").addEventListener("close",()=>{deleteTarget=null;$("confirmDelete").disabled=false;$("cancelDelete").disabled=false});
+$("confirmDelete").onclick=async()=>{const target=deleteTarget;if(!target)return;$("confirmDelete").disabled=true;$("cancelDelete").disabled=true;try{await remove(target);messages=messages.filter(m=>m.taskId!==target);persist("minddrop.chat",messages);$("deleteConfirm").close();$("editor").close();refresh();tell("המשימה נמחקה והצלצול בוטל")}catch(e){$("deleteError").textContent=e.message;$("confirmDelete").disabled=false;$("cancelDelete").disabled=false}};
+refresh();renderCloud();
+if(native?.accountState&&!cloud.signedIn){try{if(!localStorage.getItem("minddrop.accountIntroShown")){localStorage.setItem("minddrop.accountIntroShown","1");$("accountDialog").showModal()}}catch{}}
+setInterval(()=>{if(current==="overview")renderOverview();if(current==="timeline")renderTimeline()},60000);
 })();

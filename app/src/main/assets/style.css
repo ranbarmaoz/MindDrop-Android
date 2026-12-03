@@ -49,3 +49,31 @@ dialog form{min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:12p
 .modal-fields{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-height:0;overflow-y:auto;overflow-x:hidden;padding:2px 1px 3px;overscroll-behavior:contain}
 .modal-footer{display:grid;gap:8px;flex-shrink:0;padding-top:9px;border-top:1px solid var(--line)}
 @media(max-height:460px){#editor{padding:12px}#editor form{max-height:calc(100dvh - 48px);gap:7px}#editor .modal-head h2{font-size:18px}.modal-footer{gap:5px;padding-top:6px}.modal-footer .primary{min-height:39px}.editor-actions button{min-height:35px}}
+
+/* Clear, separate actions and a native-independent confirmation sheet. */
+.editor-actions{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.action-button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:46px;padding:9px 11px;font-size:13px;font-weight:700;border-radius:13px;border:1px solid transparent}
+.action-button svg{width:19px;height:19px;flex-shrink:0}
+.secondary-action{background:var(--surface-soft);color:var(--ink);border-color:var(--line)}
+.action-button.danger{background:var(--danger-soft);color:var(--danger);border-color:var(--danger-soft)}
+.reschedule{grid-column:1/-1;color:var(--accent-ink);background:var(--surface-soft);min-height:40px}
+.reschedule:disabled{display:none}
+.action-button:active{transform:scale(.97);filter:brightness(.95)}
+.confirm-content{display:grid;gap:12px;text-align:center;padding:8px 3px}
+.confirm-icon{display:grid;place-items:center;width:58px;height:58px;border-radius:20px;margin:auto;background:var(--danger-soft);color:var(--danger)}
+.confirm-icon svg{width:28px;height:28px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linejoin:round;stroke-linecap:round}
+.confirm-content h2{font-size:22px;font-weight:780}
+.confirm-task{font-weight:700;overflow-wrap:anywhere}
+.confirm-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:4px}
+.destructive{background:#B83448;color:#fff}
+#deleteError{color:var(--danger)}
+@media(max-height:460px){.action-button{min-height:40px}.reschedule{min-height:36px}}
+
+.settings-card{background:var(--surface-soft);border:1px solid var(--line);border-radius:19px;padding:14px;margin-top:10px}
+.settings-top{display:flex;justify-content:space-between;align-items:center;gap:10px}.settings-top h3{font-size:15px;line-height:1.4;overflow-wrap:anywhere}
+.settings-kicker{display:block;color:var(--accent-ink);font-size:11px;font-weight:750;margin-bottom:9px}
+.account-avatar{width:38px;height:38px;flex-shrink:0;border-radius:14px;display:grid;place-items:center;font-size:25px;background:var(--accent-soft);color:var(--accent-ink);font-weight:800}.account-avatar.big{width:59px;height:59px;margin:0 auto 9px;font-size:32px;border-radius:20px}
+.account-hero{text-align:center;padding:8px 0 18px}.account-hero h2{font-size:21px;line-height:1.3}.account-hero p{color:var(--muted);font-size:13px;line-height:1.6;margin-top:8px}
+#accountForm input{border:1px solid var(--line);background:var(--surface-soft);color:var(--ink);border-radius:12px;min-height:47px;padding:10px 12px;font-size:15px}
+#accountForm .secondary{margin-top:0}.account-email{font-weight:750;direction:ltr;overflow-wrap:anywhere;margin:12px 0 8px}
+#accountNotice,#cloudNotice{white-space:pre-wrap;overflow-wrap:anywhere}.settings-card .primary{margin-top:8px}
