@@ -21,7 +21,7 @@ public class MainActivity extends Activity{
  private boolean webReady;private LocalAi localAi;private WebView web;private FrameLayout root;private CloudClient cloud;private final Handler timer=new Handler(Looper.getMainLooper());private final Runnable periodic=new Runnable(){public void run(){if(cloud!=null)cloud.sync();timer.postDelayed(this,30000);}};private static final int MIC=41,NOTIFY=42;
  @Override public void onCreate(Bundle b){super.onCreate(b);
   getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-  localAi=new LocalAi(this);
+  localAi=new LocalAi(this);AlarmService.ensureChannel(this);
   root=new FrameLayout(this);root.setBackgroundColor(Color.rgb(246,247,251));
   web=new WebView(this);web.setBackgroundColor(Color.rgb(246,247,251));web.getSettings().setJavaScriptEnabled(true);web.getSettings().setDomStorageEnabled(true);web.getSettings().setAllowFileAccess(false);web.getSettings().setAllowContentAccess(false);web.getSettings().setBlockNetworkLoads(true);
   web.addJavascriptInterface(new Bridge(),"MindDropNative");web.setWebViewClient(new WebViewClient(){@Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return true;}@Override public void onPageFinished(WebView v,String u){webReady=true;deliverFollowup();}});
@@ -61,8 +61,8 @@ public class MainActivity extends Activity{
  @Override protected void onResume(){super.onResume();AlarmScheduler.reconcilePermissions(this);if(web!=null)web.post(()->web.evaluateJavascript("window.refreshFromNative && window.refreshFromNative()",null));if(cloud!=null){cloud.sync();cloud.checkUpdate(false);}timer.removeCallbacks(periodic);timer.postDelayed(periodic,30000);}
  @Override protected void onPause(){timer.removeCallbacks(periodic);super.onPause();}
  @Override protected void onDestroy(){if(localAi!=null)localAi.shutdown();super.onDestroy();}
- @Override public void onRequestPermissionsResult(int r,String[] p,int[] grants){super.onRequestPermissionsResult(r,p,grants);if(web!=null)web.evaluateJavascript("window.refreshFromNative && window.refreshFromNative()",null);}
- private void setup(){if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},NOTIFY);return;}
+ @Override public void onRequestPermissionsResult(int r,String[] p,int[] grants){super.onRequestPermissionsResult(r,p,grants);AlarmScheduler.reconcilePermissions(this);if(web!=null)web.evaluateJavascript("window.refreshFromNative && window.refreshFromNative()",null);}
+ private void setup(){if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){if(!shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)&&getPreferences(MODE_PRIVATE).getBoolean("notificationsAsked",false)){startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));return;}getPreferences(MODE_PRIVATE).edit().putBoolean("notificationsAsked",true).apply();requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},NOTIFY);return;}
   if(!AlarmScheduler.notificationsAllowed(this)){startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));return;}
   if(!AlarmScheduler.exactAllowed(this)&&Build.VERSION.SDK_INT>=31){startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:"+getPackageName())));return;}
   if(Build.VERSION.SDK_INT>=34&&!getSystemService(NotificationManager.class).canUseFullScreenIntent()){try{startActivity(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,Uri.parse("package:"+getPackageName())));}catch(Exception ignored){}}
@@ -108,7 +108,10 @@ public class MainActivity extends Activity{
   @JavascriptInterface public void syncTasks(){cloud.sync();}
   @JavascriptInterface public void checkUpdates(){cloud.checkUpdate(true);}
   @JavascriptInterface public void downloadUpdate(){cloud.downloadUpdate();}
-  @JavascriptInterface public String permissions(){JSONObject p=new JSONObject();TaskStore.change(p,"exact",AlarmScheduler.exactAllowed(MainActivity.this));TaskStore.change(p,"notifications",AlarmScheduler.notificationsAllowed(MainActivity.this));TaskStore.change(p,"fullScreen",Build.VERSION.SDK_INT<34||getSystemService(NotificationManager.class).canUseFullScreenIntent());return p.toString();}
+  @JavascriptInterface public String permissions(){JSONObject p=new JSONObject();TaskStore.change(p,"exact",AlarmScheduler.exactAllowed(MainActivity.this));TaskStore.change(p,"notifications",AlarmScheduler.notificationsAllowed(MainActivity.this));TaskStore.change(p,"fullScreen",Build.VERSION.SDK_INT<34||getSystemService(NotificationManager.class).canUseFullScreenIntent());TaskStore.change(p,"alarmVolume",AlarmDiagnostics.alarmVolume(MainActivity.this));TaskStore.change(p,"unrestricted",AlarmDiagnostics.unrestricted(MainActivity.this));TaskStore.change(p,"xiaomi",AlarmDiagnostics.xiaomi());return p.toString();}
+  @JavascriptInterface public String alarmDiagnostics(){return AlarmDiagnostics.events(MainActivity.this);}
+  @JavascriptInterface public void openDeviceSettings(){runOnUiThread(()->{try{startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));}catch(Exception ignored){}});}
+  @JavascriptInterface public void openRinging(){runOnUiThread(()->{if(!TaskStore.ringing(MainActivity.this).isEmpty())startActivity(new Intent(MainActivity.this,AlarmActivity.class));});}
   @JavascriptInterface public void setTheme(boolean dark){runOnUiThread(()->MainActivity.this.setTheme(dark));}
   @JavascriptInterface public void requestSetup(){runOnUiThread(()->setup());}
   @JavascriptInterface public void dictate(){runOnUiThread(()->speech());}

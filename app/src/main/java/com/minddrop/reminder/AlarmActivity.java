@@ -56,12 +56,13 @@ public class AlarmActivity extends Activity {
    button(r,"✓   בוצע כבר!",GREEN,INK,19,()->act("done",0,0));
    button(r,"◷   דחה את התזכורת",PANEL,INK,18,this::showSnooze);
    button(r,"⚡   Action Item",ACCENT,INK,18,this::showActions);
-   button(r,"עצור צלצול בלבד",BG,MUTED,14,()->act("stop",0,0));
+   add(r,text("הצלצול נשאר פעיל עד שתבחר בוצע, דחייה או ביטול.",13,MUTED,false),11);
    button(r,"בטל את התזכורת",BG,0xFFFFADB7,14,()->new AlertDialog.Builder(this).setTitle("לבטל את התזכורת?").setMessage("המשימה תישאר ברשימה, ללא צלצול.").setNegativeButton("חזור",null).setPositiveButton("בטל תזכורת",(d,w)->act("cancel",0,0)).show());
   }
   ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(BG);scroll.addView(r,new ScrollView.LayoutParams(-1,-2));if(Build.VERSION.SDK_INT>=30){scroll.setOnApplyWindowInsetsListener((v,insets)->{android.graphics.Insets safe=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());v.setPadding(safe.left,safe.top,safe.right,safe.bottom);return WindowInsets.CONSUMED;});}setContentView(scroll);scroll.requestApplyInsets();
 
  }
+ @Override public void onBackPressed(){if(actionsOpen){actionsOpen=false;render();}else super.onBackPressed();}
  private void showSnooze(){
   if(current()==null)return;
   String[] labels={"5 דקות","10 דקות","15 דקות","30 דקות","שעה","בחר תאריך ושעה אחרים"};
@@ -89,11 +90,11 @@ public class AlarmActivity extends Activity {
   Intent share=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,message);
   boolean opened=false;for(String pkg:new String[]{"com.whatsapp","com.whatsapp.w4b"}){try{startActivity(new Intent(share).setPackage(pkg));opened=true;break;}catch(ActivityNotFoundException|SecurityException ignored){}}
   if(!opened){Toast.makeText(this,"וואטסאפ לא זמין במכשיר. הצלצול נשאר פעיל.",Toast.LENGTH_LONG).show();return;}
-  actAndLeave("stop");
+  actAndLeave("snooze");
  }
  private void whatsapp(){JSONObject t=current();if(t==null)return;final String target=id,scope=TaskStore.scope(this);
   LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(20),dp(8),dp(20),dp(6));box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-  TextView note=text("ערוך את הטקסט. בוואטסאפ תבחר נמען ותלחץ על שליחה בעצמך.",14,0xFF5B6477,false);add(box,note,0);
+  TextView note=text("ערוך את הטקסט. בוואטסאפ תבחר נמען ותלחץ על שליחה בעצמך. התזכורת תחזור בעוד 5 דקות אם לא תסמן שבוצעה.",14,0xFF5B6477,false);add(box,note,0);
   EditText input=new EditText(this);input.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);input.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);input.setMinLines(3);input.setMaxLines(8);String details=t.optString("details","").trim();input.setText(details.isEmpty()?t.optString("title"):details);add(box,input,10);
   AlertDialog dialog=new AlertDialog.Builder(this).setTitle("הודעה לוואטסאפ").setView(box).setNegativeButton("ביטול",null).setPositiveButton("פתח WhatsApp",null).create();
   dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{String message=input.getText().toString().trim();if(message.isEmpty()){input.setError("כתוב הודעה לפני המעבר");return;}if(current()==null){dialog.dismiss();render();return;}
@@ -105,10 +106,10 @@ public class AlarmActivity extends Activity {
   afterUnlock(()->{
    if(current()==null||!target.equals(id)||!scope.equals(TaskStore.scope(this)))return;
    Intent next=new Intent(this,MainActivity.class).putExtra("followupTask",target).putExtra("followupScope",scope).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
-   try{startActivity(next);actAndLeave("stop");}catch(Exception e){Toast.makeText(this,"לא ניתן לפתוח את הצ'אט",Toast.LENGTH_LONG).show();}
+   try{startActivity(next);actAndLeave("snooze");}catch(Exception e){Toast.makeText(this,"לא ניתן לפתוח את הצ'אט",Toast.LENGTH_LONG).show();}
   });
  }
- private void actAndLeave(String action){if(current()==null){finish();return;}startService(new Intent(this,AlarmService.class).setAction(action).putExtra("id",id));finish();}
+ private void actAndLeave(String action){if(current()==null){finish();return;}startService(new Intent(this,AlarmService.class).setAction(action).putExtra("id",id).putExtra("minutes",5));finish();}
  private void act(String action,int minutes,long at){if(current()==null){render();return;}String target=id;Intent i=new Intent(this,AlarmService.class).setAction(action).putExtra("id",target).putExtra("minutes",minutes).putExtra("at",at);startService(i);h.postDelayed(()->{
   if("snooze".equals(action)||"reschedule".equals(action)){JSONObject t=TaskStore.get(this,target);if(t!=null&&!"scheduled".equals(t.optString("alarmState")))Toast.makeText(this,"המועד נשמר אך הצלצול לא תוזמן. בדוק הרשאות.",Toast.LENGTH_LONG).show();}
   if("done".equals(action)){JSONObject t=TaskStore.get(this,target);if(t!=null&&"done".equals(t.optString("status"))){Toast.makeText(this,"✓ המשימה סומנה כבוצעה",Toast.LENGTH_SHORT).show();}}

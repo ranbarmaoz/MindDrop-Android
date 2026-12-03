@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id), native=window.MindDropNative;
 const cats={work:{name:"עבודה",icon:'<rect x="3" y="7" width="18" height="13" rx="3"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18"/>'},home:{name:"בית ומשפחה",icon:'<path d="m3 11 9-8 9 8M5 10v10h14V10M10 20v-6h4v6"/>'},study:{name:"לימודים",icon:'<path d="M12 6C9 3 5 3 3 4v15c3-1 6 0 9 2 3-2 6-3 9-2V4c-3-1-6 0-9 2ZM12 6v15"/>'},recovery:{name:"החלמה",icon:'<path d="M12 20 4.7 12.6a5 5 0 0 1 7.3-6.8 5 5 0 0 1 7.3 6.8Z"/>'},personal:{name:"אישי",icon:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>'},idea:{name:"רעיונות",icon:'<path d="M9 18h6M10 21h4M8 14a6 6 0 1 1 8 0l-1 2H9Z"/>'},other:{name:"אחר",icon:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'}};
 const priorities={urgent:"דחוף וחשוב",important:"חשוב אבל לא דחוף",low:"לא קריטי"};
 const statusNames={scheduled:"צלצול מתוזמן",ringing:"מצלצל כעת",stopped:"הצלצול נעצר",cancelled:"התזכורת בוטלה",permission:"נדרשת הרשאה להפעלת צלצול",failed:"הצלצול לא תוזמן",missed:"מועד הצלצול חלף",none:"לא הוגדר צלצול"};
-function getCloud(){try{return native?.accountState?JSON.parse(native.accountState()):{scope:"guest",signedIn:false,version:"3.2",guestCount:0}}catch{return {scope:"guest",signedIn:false,version:"3.2",guestCount:0}}}
+function getCloud(){try{return native?.accountState?JSON.parse(native.accountState()):{scope:"guest",signedIn:false,version:"3.3",guestCount:0}}catch{return {scope:"guest",signedIn:false,version:"3.3",guestCount:0}}}
 let cloud=getCloud(),scope=cloud.scope||"guest",importPending=false;
 const scoped=(key,who=scope)=>who==="guest"?key:who+"."+key;
 const safe=(key,def,who=scope)=>{try{return JSON.parse(localStorage.getItem(scoped(key,who))||"null")??def}catch{return def}};
@@ -283,8 +283,29 @@ function saveEditor(retry=false,complete=false){const old=tasks.find(x=>x.id===e
  if(old.details&&!$("editDetails").value.trim()){$("editInfo").textContent="יש להשאיר פירוט למשימה.";return}
  if($("editRemind").checked&&!due){$("editInfo").textContent="בחר מועד לצלצול.";return}
  try{const t=save({...old,title:$("editTitle").value.trim(),details:$("editDetails").value.trim(),category:$("editCategory").value,priority:$("editPriority").value,dueAt:due,remind:complete&&old.status!=="done"?false:$("editRemind").checked,status:complete?(old.status==="done"?"open":"done"):old.status,retry});$("editor").close();refresh();tell(t.remind?statusNames[t.alarmState]||"נשמר":"המשימה נשמרה")}catch(e){$("editInfo").textContent=e.message}}
-function renderPermissions(){const banner=$("permissionBanner");banner.replaceChildren();if(!native){banner.classList.remove("hidden");banner.append(node("span","","מצב הדגמה בלבד. האתר אינו יכול להפעיל שעון מעורר בטלפון."));}else if(!permissions.exact||!permissions.notifications){banner.classList.remove("hidden");banner.append(node("span","","כדי שהטלפון יצלצל, יש להפעיל הרשאות."),button("הפעל", "",showSetup))}else banner.classList.add("hidden");
- const box=$("setupStatus");box.replaceChildren();for(const [label,ok]of [["תזמונים מדויקים",permissions.exact],["התראות וצליל",permissions.notifications],["הצגה במסך נעול",permissions.fullScreen]]){const r=node("div","setup-row");r.append(node("span","",label),node("span",ok?"ok":"no",ok?"מאושר":"חסר אישור"));box.append(r)}$("allow").disabled=!native||(permissions.exact&&permissions.notifications&&permissions.fullScreen);$("tryAlarm").disabled=!native||!permissions.exact||!permissions.notifications}
+function renderAlarmDiagnostics(){
+ const list=$("alarmDiagnosticEvents");list.replaceChildren();
+ if(!native?.alarmDiagnostics){list.append(node("p","subtle fine","אבחון זמין בגרסה המעודכנת באנדרואיד."));return}
+ try{
+  const events=JSON.parse(native.alarmDiagnostics()),labels={scheduled:"תוזמן",received:"Android הפעיל את הצלצול",recovered:"ניסיון שחזור",sound_started:"הצליל התחיל",sound_failed:"הצליל נכשל",service_failed:"הפעלת רקע נכשלה",fallback_notification:"נשלחה התראת גיבוי",notification_failed:"התראת גיבוי נכשלה",retry_failed:"תזמון גיבוי נכשל",schedule_failed:"תזמון נכשל",permission:"הרשאה חסרה",snoozed:"נדחה",snooze_failed:"הדחייה נכשלה",done:"בוצע",cancel:"בוטל"};
+  if(!events.length)list.append(node("p","subtle fine","עדיין אין אירועים. נסה את בדיקת הצלצול."));
+  for(const e of events.slice(0,15)){const r=node("div","alarm-event");r.append(node("strong","",labels[e.event]||e.event),node("span","",new Date(e.at).toLocaleString("he-IL",{day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit"})));if(e.due&&["received","recovered","sound_started"].includes(e.event))r.append(node("small","", "איחור: "+Math.max(0,Math.round((e.at-e.due)/1000))+" שניות"));if(e.error)r.append(node("small","",e.error));list.append(r)}
+ }catch{list.append(node("p","subtle fine","לא ניתן לקרוא את יומן האבחון."))}
+}
+function renderPermissions(){
+ const banner=$("permissionBanner");banner.replaceChildren();const ringing=tasks.filter(t=>t.status==="open"&&t.alarmState==="ringing");
+ const warnings=[];if(!permissions.exact)warnings.push("תזמון מדויק");if(!permissions.notifications)warnings.push("התראות");if(!permissions.fullScreen)warnings.push("מסך נעול");if(permissions.alarmVolume===0)warnings.push("עוצמת שעון מעורר על אפס");
+ if(!native){banner.classList.remove("hidden");banner.append(node("span","","מצב הדגמה בלבד. האתר אינו יכול להפעיל שעון מעורר בטלפון."))}
+ else if(ringing.length&&native.openRinging){banner.classList.remove("hidden");banner.append(node("span","",ringing.length+" תזכורות ממתינות לפעולה."),button("פתח צלצול","",()=>native.openRinging()))}
+ else if(warnings.length){banner.classList.remove("hidden");banner.append(node("span","","יש לבדוק: "+warnings.join(" · ")),button("הגדרות צלצול","",showSetup))}
+ else banner.classList.add("hidden");
+ const box=$("setupStatus");box.replaceChildren();const checks=[["תזמונים מדויקים",permissions.exact],["הצגת התראות",permissions.notifications],["הצגה במסך נעול",permissions.fullScreen]];
+ if(typeof permissions.alarmVolume==="number"&&permissions.alarmVolume>=0)checks.push(["עוצמת שעון מעורר",permissions.alarmVolume>0]);
+ for(const [label,ok]of checks){const r=node("div","setup-row");r.append(node("span","",label),node("span",ok?"ok":"no",ok?"תקין":"נדרש טיפול"));box.append(r)}
+ $("allow").disabled=!native||(permissions.exact&&permissions.notifications&&permissions.fullScreen);
+ $("tryAlarm").disabled=!native||!permissions.exact;
+ $("xiaomiHelp").classList.toggle("hidden",!permissions.xiaomi);renderAlarmDiagnostics();
+}
 function showSetup(){readTasks();renderPermissions();cloud=getCloud();renderCloud();if(!$("setup").open)$("setup").showModal()}
 function refresh(){readTasks();renderPermissions();renderOverview();renderTimeline();renderChat();if(current==="cleanup")renderCleanup()}
 function renderCloud(){
@@ -357,7 +378,7 @@ $("aiToggle").onclick=()=>{
 $("aiAction").onclick=aiButton;$("aiSettingsAction").onclick=aiButton;
 $("aiLater").onclick=()=>$("aiSetup").close();
 $("aiDownloadStart").onclick=()=>{try{aiState=JSON.parse(native.aiDownload());$("aiSetup").close();renderAi();if(aiState.status==="error")tell(aiState.message)}catch{tell("לא ניתן להתחיל את ההורדה.")}};
-$("settings").onclick=showSetup;$("closeSetup").onclick=()=>$("setup").close();$("allow").onclick=()=>native?.requestSetup();
+$("deviceAlarmSettings").onclick=()=>native?.openDeviceSettings?.();$("settings").onclick=showSetup;$("closeSetup").onclick=()=>$("setup").close();$("allow").onclick=()=>native?.requestSetup();
 $("tryAlarm").onclick=()=>{try{const t=save({title:"בדיקת צלצול MindDrop",details:"בדיקה של הצלצול ומסך התזכורת במכשיר.",category:"other",priority:"urgent",dueAt:Date.now()+30000,remind:true,status:"open"});refresh();$("setup").close();tell(t.alarmState==="scheduled"?"נקבע צלצול בעוד 30 שניות. נעל את המסך.":statusNames[t.alarmState]||"הצלצול לא תוזמן")}catch(e){tell(e.message)}};
 $("mode").value=mode;$("mode").onchange=()=>{mode=$("mode").value;persist("minddrop.mode",mode);renderOverview()};
 options($("filterCategory"),cats,"כל הקטגוריות");options($("filterPriority"),priorities,"כל העדיפויות");options($("editCategory"),cats);options($("editPriority"),priorities);

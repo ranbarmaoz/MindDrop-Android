@@ -28,8 +28,8 @@ final class TaskStore {
  static synchronized void switchScope(Context c,String uid){
   if(!uid.equals("guest"))UUID.fromString(uid);
   String old=scope(c);if(old.equals(uid))return;
-  JSONArray a=all(c,old);for(int i=0;i<a.length();i++){JSONObject t=a.optJSONObject(i);if(t==null)continue;AlarmScheduler.cancel(c,t.optString("id"));if("ringing".equals(t.optString("alarmState"))){change(t,"alarmState","stopped");put(c,t,false);}}
-  c.stopService(new Intent(c,AlarmService.class));
+  JSONArray a=all(c,old);for(int i=0;i<a.length();i++){JSONObject t=a.optJSONObject(i);if(t==null)continue;AlarmScheduler.cancel(c,t.optString("id"));}
+  c.stopService(new Intent(c,AlarmService.class));android.app.NotificationManager nm=c.getSystemService(android.app.NotificationManager.class);if(nm!=null){nm.cancel(AlarmService.NOTIFICATION_ID);nm.cancel(AlarmService.FALLBACK_ID);}
   if(!c.getSharedPreferences("minddrop_profile",Context.MODE_PRIVATE).edit().putString("scope",uid).commit())throw new IllegalStateException("לא ניתן לעבור חשבון");
   AlarmScheduler.restore(c);
  }
