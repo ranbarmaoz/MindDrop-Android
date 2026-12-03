@@ -113,6 +113,12 @@ public class MainActivity extends Activity{
    }));
   }
   @JavascriptInterface public String tasks(){return TaskStore.all(MainActivity.this).toString();}
+  private String categoryError(Exception e){return TaskStore.change(new JSONObject(),"error",e.getMessage()==null?"הפעולה נכשלה":e.getMessage()).toString();}
+  @JavascriptInterface public String categories(){try{return TaskStore.categories(MainActivity.this).toString();}catch(Exception e){return categoryError(e);}}
+  @JavascriptInterface public String createCategory(String name,String emoji,String who){try{return TaskStore.createCategory(MainActivity.this,who,name,emoji).toString();}catch(Exception e){return categoryError(e);}}
+  @JavascriptInterface public String moveTaskCategory(String id,String category,String who){try{JSONObject result=TaskStore.moveTaskCategory(MainActivity.this,who,id,category);if(cloud!=null)timer.post(()->cloud.sync());return result.toString();}catch(Exception e){return categoryError(e);}}
+  @JavascriptInterface public String deleteCategory(String id,String who,int count){try{JSONObject result=TaskStore.deleteCategory(MainActivity.this,who,id,count);if(cloud!=null)timer.post(()->cloud.sync());return result.toString();}catch(Exception e){return categoryError(e);}}
+
   @JavascriptInterface public String accountState(){return cloud.state().toString();}
   @JavascriptInterface public void accountLogin(String email,String password,boolean signup){cloud.login(email,password,signup);}
   @JavascriptInterface public void accountLogout(){cloud.logout();}
@@ -144,7 +150,7 @@ public class MainActivity extends Activity{
    if(details.length()>2000)throw new IllegalArgumentException("הפירוט ארוך מ-2,000 תווים");
    if(old==null&&details.isEmpty())throw new IllegalArgumentException("צריך לכתוב גם את פירוט המשימה");
    JSONObject t=new JSONObject();t.put("id",old==null?UUID.randomUUID().toString():id);t.put("title",title);if(!details.isEmpty())t.put("details",details);
-   String cat=input.optString("category","other");if(!Arrays.asList("work","home","study","recovery","personal","idea","other").contains(cat))cat="other";t.put("category",cat);
+   String cat=input.optString("category","other");if(!TaskStore.activeCategory(MainActivity.this,cat))cat="other";t.put("category",cat);
    String pri=input.optString("priority","important");if(!Arrays.asList("urgent","important","low").contains(pri))pri="important";t.put("priority",pri);
    long at=input.optLong("dueAt",0);t.put("dueAt",at>0?at:JSONObject.NULL);t.put("remind",input.optBoolean("remind")&&at>0);t.put("status","done".equals(input.optString("status"))?"done":"open");t.put("createdAt",old==null?System.currentTimeMillis():old.optLong("createdAt"));t.put("updatedAt",System.currentTimeMillis());
    // Explicit edits reschedule only if relevant, preserving a stopped alarm on a category/title-only change.

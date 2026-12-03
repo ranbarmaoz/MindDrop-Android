@@ -164,7 +164,7 @@ final class CloudClient {
   }
   if(refreshRing)AlarmService.refreshPresentation(activity);
  }
- private boolean validTask(JSONObject t,String id){return t!=null&&id.equals(t.optString("id"))&&t.optString("title").length()>0&&t.optString("title").length()<=1000&&Arrays.asList("work","home","study","recovery","personal","idea","other").contains(t.optString("category"))&&Arrays.asList("urgent","important","low").contains(t.optString("priority"))&&Arrays.asList("open","done").contains(t.optString("status"));}
+ private boolean validTask(JSONObject t,String id){return t!=null&&id.equals(t.optString("id"))&&t.optString("title").length()>0&&t.optString("title").length()<=1000&&CategoryPolicy.definition(t.optString("category"))!=null&&Arrays.asList("urgent","important","low").contains(t.optString("priority"))&&Arrays.asList("open","done").contains(t.optString("status"));}
  private long code(PackageInfo p){return Build.VERSION.SDK_INT>=28?p.getLongVersionCode():p.versionCode;}
  private PackageInfo installed(){try{return activity.getPackageManager().getPackageInfo(activity.getPackageName(),Build.VERSION.SDK_INT>=28?PackageManager.GET_SIGNING_CERTIFICATES:PackageManager.GET_SIGNATURES);}catch(Exception e){throw new IllegalStateException(e);}}
  private String versionName(){return installed().versionName;}

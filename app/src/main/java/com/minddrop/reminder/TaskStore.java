@@ -15,11 +15,44 @@ final class TaskStore {
  private static boolean same(JSONObject a,JSONObject b){return a!=null&&payload(a).toString().equals(payload(b).toString());}
  static synchronized void put(Context c,JSONObject task){put(c,task,true);}
  static synchronized void putSynced(Context c,JSONObject task){put(c,task,false);}
- private static void put(Context c,JSONObject task,boolean local){String scope=scope(c);JSONArray a=all(c,scope),out=new JSONArray();JSONObject old=null;for(int i=0;i<a.length();i++){JSONObject t=a.optJSONObject(i);if(t==null)continue;if(task.optString("id").equals(t.optString("id"))){out.put(task);old=t;}else out.put(t);}if(old==null)out.put(task);JSONObject dirty=dirty(c,scope);if(local&&!scope.equals("guest")&&!same(old,task))change(dirty,task.optString("id"),UUID.randomUUID().toString());commit(c,scope,out,dirty);}
+ private static void put(Context c,JSONObject task,boolean local){String scope=scope(c);String category=task.optString("category","other");if(!activeCategory(c,category)){change(task,"category","other");local=true;}JSONArray a=all(c,scope),out=new JSONArray();JSONObject old=null;for(int i=0;i<a.length();i++){JSONObject t=a.optJSONObject(i);if(t==null)continue;if(task.optString("id").equals(t.optString("id"))){out.put(task);old=t;}else out.put(t);}if(old==null)out.put(task);JSONObject dirty=dirty(c,scope);if(local&&!scope.equals("guest")&&!same(old,task))change(dirty,task.optString("id"),UUID.randomUUID().toString());String id=task.optString("category");if(id.startsWith("custom:")){JSONObject registry=categorySettings(c,scope);change(registry,id,"active");if(!prefs(c,scope).edit().putString("categories",registry.toString()).putString("tasks",out.toString()).putString("dirty",dirty.toString()).commit())throw new IllegalStateException("שמירת המשימות נכשלה");}else commit(c,scope,out,dirty);}
  static synchronized void remove(Context c,String id){remove(c,id,true);}
  static synchronized void removeSynced(Context c,String id){remove(c,id,false);}
  private static void remove(Context c,String id,boolean local){String scope=scope(c);JSONArray a=all(c,scope),out=new JSONArray();for(int i=0;i<a.length();i++){JSONObject t=a.optJSONObject(i);if(t!=null&&!id.equals(t.optString("id")))out.put(t);}JSONObject dirty=dirty(c,scope);if(local&&!scope.equals("guest"))change(dirty,id,UUID.randomUUID().toString());commit(c,scope,out,dirty);}
  private static void commit(Context c,String scope,JSONArray a,JSONObject dirty){if(!prefs(c,scope).edit().putString("tasks",a.toString()).putString("dirty",dirty.toString()).commit())throw new IllegalStateException("שמירת המשימות נכשלה");}
+ // Category registry is scoped with the tasks. All category removal and task reassignment
+ // occur in a single durable commit, without calling the alarm scheduler.
+ private static JSONObject categorySettings(Context c,String scope){try{return new JSONObject(prefs(c,scope).getString("categories","{}"));}catch(JSONException e){throw new IllegalStateException("לא ניתן לקרוא קטגוריות",e);}}
+ static synchronized boolean activeCategory(Context c,String id){return CategoryPolicy.definition(id)!=null&&("other".equals(id)||!"deleted".equals(categorySettings(c,scope(c)).optString(id)));}
+ static synchronized JSONObject categories(Context c){
+  String owner=scope(c);JSONObject registry=categorySettings(c,owner),out=new JSONObject();
+  for(String id:CategoryPolicy.KEYS)if(activeCategory(c,id))change(out,id,CategoryPolicy.definition(id));
+  Iterator<String> it=registry.keys();while(it.hasNext()){String id=it.next();if(activeCategory(c,id))change(out,id,CategoryPolicy.definition(id));}
+  JSONArray tasks=all(c,owner);for(int i=0;i<tasks.length();i++){JSONObject task=tasks.optJSONObject(i);if(task==null)continue;String id=task.optString("category");if(activeCategory(c,id))change(out,id,CategoryPolicy.definition(id));}
+  return out;
+ }
+ private static void requireScope(Context c,String owner){if(!scope(c).equals(owner))throw new IllegalArgumentException("החשבון השתנה, נסה שוב");}
+ static synchronized JSONObject createCategory(Context c,String owner,String name,String emoji){
+  requireScope(c,owner);name=name.trim();String id=CategoryPolicy.create(name,emoji);JSONObject existing=categories(c);Iterator<String> keys=existing.keys();while(keys.hasNext()){JSONObject d=existing.optJSONObject(keys.next());if(d!=null&&name.equalsIgnoreCase(d.optString("name")))throw new IllegalArgumentException("כבר קיימת קטגוריה בשם הזה");}
+  JSONObject registry=categorySettings(c,owner);change(registry,id,"active");
+  if(!prefs(c,owner).edit().putString("categories",registry.toString()).commit())throw new IllegalStateException("לא ניתן לשמור את הקטגוריה");return categories(c);
+ }
+ static synchronized JSONObject moveTaskCategory(Context c,String owner,String taskId,String category){
+  requireScope(c,owner);if(!categories(c).has(category))throw new IllegalArgumentException("הקטגוריה אינה קיימת");
+  JSONObject task=get(c,taskId);if(task==null)throw new IllegalArgumentException("המשימה לא נמצאה");
+  if(!category.equals(task.optString("category"))){change(task,"category",category);change(task,"updatedAt",System.currentTimeMillis());put(c,task);}
+  return task;
+ }
+ static synchronized JSONObject deleteCategory(Context c,String owner,String category,int expectedCount){
+  requireScope(c,owner);if("other".equals(category)||!categories(c).has(category))throw new IllegalArgumentException("לא ניתן למחוק את הקטגוריה");
+  JSONObject registry=categorySettings(c,owner),revisions=dirty(c,owner);JSONArray tasks=all(c,owner);int count=0;
+  for(int i=0;i<tasks.length();i++){JSONObject t=tasks.optJSONObject(i);if(t!=null&&category.equals(t.optString("category")))count++;}
+  if(count!=expectedCount)throw new IllegalArgumentException("מספר המשימות השתנה. יש לפתוח את האישור מחדש.");
+  for(int i=0;i<tasks.length();i++){JSONObject t=tasks.optJSONObject(i);if(t==null||!category.equals(t.optString("category")))continue;change(t,"category","other");change(t,"updatedAt",System.currentTimeMillis());if(!"guest".equals(owner))change(revisions,t.optString("id"),UUID.randomUUID().toString());}
+  change(registry,category,"deleted");
+  if(!prefs(c,owner).edit().putString("categories",registry.toString()).putString("tasks",tasks.toString()).putString("dirty",revisions.toString()).commit())throw new IllegalStateException("לא ניתן למחוק את הקטגוריה");
+  JSONObject result=new JSONObject();change(result,"moved",count);return result;
+ }
  static synchronized JSONArray pending(Context c,String uid){JSONObject d=dirty(c,uid);JSONArray out=new JSONArray();Iterator<String> it=d.keys();while(it.hasNext()){String id=it.next();JSONObject t=get(c,uid,id),row=new JSONObject();change(row,"user_id",uid);change(row,"task_id",id);change(row,"deleted",t==null);change(row,"payload",t==null?null:payload(t));change(row,"local_revision",d.optString(id));out.put(row);}return out;}
  static synchronized void ack(Context c,String uid,JSONArray sent){JSONObject d=dirty(c,uid);for(int i=0;i<sent.length();i++){JSONObject r=sent.optJSONObject(i);if(r!=null&&r.optString("local_revision").equals(d.optString(r.optString("task_id"))))d.remove(r.optString("task_id"));}commit(c,uid,all(c,uid),d);}
  static synchronized boolean isDirty(Context c,String id){return dirty(c,scope(c)).has(id);}

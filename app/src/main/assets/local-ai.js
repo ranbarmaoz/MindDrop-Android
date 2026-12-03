@@ -33,7 +33,7 @@ function envelope(text,pending,messages,now){
  const s=C.migrate(pending);
  const history=(messages||[]).filter(m=>typeof m.text==="string").slice(-9,-1).map(m=>({role:m.role,text:m.text.slice(0,800)}));
  const draft=s?{phase:s.phase,expected:s.expected,items:s.items.slice(0,10).map(e=>{const a=e.task||e.pending||{};return {title:a.title||"",details:(a.details||"").slice(0,240),dueAt:a.dueAt||a.exactAt||null,needsDate:a.needsDate||false,needsTime:a.needsTime||false,needsDetails:a.needsDetails||false,question:e.question||""}})}:null;
- return JSON.stringify({deviceLocalTime:now.toLocaleString("en-GB",{timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone,hour12:false}),timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone,history,draft,latestUserMessage:text});
+ return JSON.stringify({deviceLocalTime:now.toLocaleString("en-GB",{timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone,hour12:false}),timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone,history,draft,categories:C.categories,latestUserMessage:text});
 }
 function parseModel(raw){
  if(typeof raw!=="string"||raw.length>24000)throw Error("Invalid model response");

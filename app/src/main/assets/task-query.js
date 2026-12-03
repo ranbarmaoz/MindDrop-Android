@@ -3,7 +3,7 @@
 "use strict";
 const C=typeof module!=="undefined"?require("./conversation.js"):root.MindConversation;
 const P=typeof module!=="undefined"?require("./parser.js"):root.MindParser;
-const enums={action:["count","list","next","overview","breakdown"],status:["open","done","all"],category:["all",...Object.keys(C.categories)],priority:["all",...Object.keys(C.priorities)],date:["any","today","tomorrow","overdue","undated","week","future"]};
+const enums={action:["count","list","next","overview","breakdown"],status:["open","done","all"],get category(){return ["all",...Object.keys(C.categories)]},priority:["all",...Object.keys(C.priorities)],date:["any","today","tomorrow","overdue","undated","week","future"]};
 function validate(q){
  if(!q||typeof q!=="object"||Array.isArray(q))throw Error("Invalid query");
  const r={action:q.action,status:q.status||"open",category:q.category||"all",priority:q.priority||"all",date:q.date||"any",remindersOnly:q.remindersOnly===true};
@@ -35,7 +35,7 @@ function recognize(raw,previous=null){
  if(/(?:כמה|איזה)\s+משימות\s+(?:אפשר|ניתן|את יכולה|אתה יכול)/.test(t))return null;
  if(!isQuestion||(!explicit&&!shortStatus&&!follow))return null;
  // Protect open drafts: a category/date alone is a follow-up only when a query context exists.
- if(follow&&!explicit&&!shortStatus&&!/(?:עבודה|מקצועי|בית|משפחה|לימוד|אישי|פרטי|רעיו|החלמה|בריאות|דחו|חשוב|קריטי|היום|מחר|שבוע|באיחור|מועד|עתיד|כולן|הכל|הכול|סה"כ|בסך הכל|בסך הכול|תראה|תציג|הצג|פירוט|רשימה)/.test(t))return null;
+ if(follow&&!explicit&&!shortStatus&&!Object.entries(C.categories).some(([k,name])=>k.startsWith("custom:")&&t.includes(name))&&!/(?:עבודה|מקצועי|בית|משפחה|לימוד|אישי|פרטי|רעיו|החלמה|בריאות|דחו|חשוב|קריטי|היום|מחר|שבוע|באיחור|מועד|עתיד|כולן|הכל|הכול|סה"כ|בסך הכל|בסך הכול|תראה|תציג|הצג|פירוט|רשימה)/.test(t))return null;
  const next=/(?:הבא[הות]?|הקרוב[הות]?|הבא בתור)/.test(t);
  const negatedCompletion=/(?:לא|טרם|עוד לא|שלא)\s+(?:בוצע[הו]?|הסתיימו|סיימתי|הושלמו)/.test(t);
  const opened=openPattern.test(t)||negatedCompletion;
@@ -49,8 +49,10 @@ function recognize(raw,previous=null){
  if(/יסתיימו/.test(t)&&!opened&&!completed)return {unsupported:"האם התכוונת למשימות שכבר סומנו כבוצעו, או למשימות שמתוכננות לעתיד? כתוב ״בוצעו״ או ״עתידיות״."};
  if(completed&&/(?:היום|מחר|השבוע|אתמול)/.test(t)&&!/(?:מועד|מתוכננ)/.test(t))return {unsupported:"אפשר לספור משימות שבוצעו, אבל כרגע אין נתון נפרד של תאריך הביצוע. אוכל לספור את כולן או להציג לפי מועד המשימה."};
  let category=inherit?old.category:"all";
- const cats={work:/עבודה|מקצועי/,home:/בית ומשפחה|משפחה|בית/,study:/לימודים|לימוד/,recovery:/החלמה|בריאות/,personal:/אישי|אישית|פרטי/,idea:/רעיונות/,other:/קטגוריית אחר|קטגוריה אחר/};
- for(const [k,re]of Object.entries(cats))if(re.test(t)){category=k;break}
+ const cats={work:/עבודה|מקצועי/,home:/בית ומשפחה|משפחה|בית/,study:/לימודים|לימוד/,recovery:/החלמה|בריאות/,personal:/אישי|אישית|פרטי/,idea:/רעיונות/,other:/קטגוריית אחר|קטגוריה אחר|כללי/};
+ for(const [k,re]of Object.entries(cats))if(C.categories[k]&&re.test(t)){category=k;break}
+ const custom=Object.entries(C.categories).filter(([key,name])=>key.startsWith("custom:")&&t.includes(name)).sort((a,b)=>b[1].length-a[1].length);
+ if(custom.length)category=custom[0][0];
  const priority=/לא קריטי/.test(t)?"low":/חשוב.*לא דחו/.test(t)?"important":/דחו[ףפות]|דחיפות/.test(t)?"urgent":/חשוב/.test(t)?"important":inherit?old.priority:"all";
  const date=/באיחור|עבר זמנ|מועד.*עבר|פג תוקף/.test(t)?"overdue":/ללא מועד|בלי מועד|בלי תאריך/.test(t)?"undated":/מחר/.test(t)?"tomorrow":/היום/.test(t)?"today":/השבוע|שבוע הקרוב/.test(t)?"week":/עתידי(?:ות|ים)?|בעתיד|שעוד צפוי/.test(t)?"future":inherit?old.date:"any";
  if(inherit&&completed&&date!=="any"&&!/(?:מועד|מתוכננ)/.test(t))return {unsupported:"אתה שואל על משימות שבוצעו בתקופה הזו? כרגע נשמר מועד התזכורת, לא תאריך הביצוע. אוכל להציג את סך המשימות שבוצעו."};

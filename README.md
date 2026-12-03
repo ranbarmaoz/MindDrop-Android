@@ -89,3 +89,9 @@ Exact alarms are the central purpose of MindDrop. API 33+ uses USE_EXACT_ALARM; 
 
 ### 3.5 emergency quiet mode
 A device-local persisted switch is available under the header and in Settings, and can be activated from an active alert. It immediately releases all active audio players/vibrations, removes app notifications and overlays, and cancels scheduled/backup alarms while preserving tasks. Receiver, scheduler, service, retained cards, and feedback all enforce the same quiet flag; overdue events at or before the last resume cutoff never replay. Only future reminder times are rescheduled when quiet mode is disabled. System-level sounds from other apps are unaffected.
+
+### 3.6 - personal categories and safer cleanup
+- Cleanup completion and deletion require a separate confirmation; cancellation leaves the task unchanged and the existing undo remains available.
+- Emoji categories can be created and deleted (General is protected); any deletion atomically reassigns all open/completed tasks to General, preserving their IDs and alarm runtime.
+- Task category transfers modify only category and revision timestamp; they do not invoke the alarm scheduler.
+- Category choices and task queries use the active registry. Registry settings are account-scoped on the device. Custom category IDs carried by synced tasks reconstruct the category on another updated device; empty categories and category-deletion preferences are currently device-local.

@@ -83,8 +83,14 @@ const cleanErrors=[];cleanPage.on('pageerror',err=>cleanErrors.push(err.message)
 await cleanPage.addInitScript(()=>{
  const now=Date.now(),base={details:'פירוט בדיקה',status:'open',category:'personal',priority:'important',remind:true,alarmState:'missed',createdAt:now-86400000};
  let tasks=[{...base,id:'c1',title:'משימה ישנה',dueAt:now-86400000},{...base,id:'c2',title:'משימה באיחור',dueAt:now-3600000},{...base,id:'c3',title:'משימה ללא מועד',dueAt:null,remind:false,alarmState:'none'},{...base,id:'c4',title:'משימה עתידית',dueAt:now+86400000,alarmState:'scheduled'},{...base,id:'c5',title:'משימה שבוצעה',dueAt:now-86400000,status:'done',remind:false,alarmState:'none'}],undo=null;
+ const cats={work:{name:'עבודה',emoji:'💼'},home:{name:'בית ומשפחה',emoji:'🏡'},study:{name:'לימודים',emoji:'📚'},personal:{name:'אישי',emoji:'🙋'},other:{name:'כללי',emoji:'🗂️'}};
  window.cleanFeedback=[];
- window.MindDropNative={tasks:()=>JSON.stringify(tasks),permissions:()=>JSON.stringify({exact:true,notifications:true,fullScreen:true}),setTheme:()=>{},playFeedback:k=>window.cleanFeedback.push(k),
+ window.MindDropNative={
+ categories:()=>JSON.stringify(cats),
+ createCategory:(name,emoji,scope)=>{cats['custom:'+crypto.randomUUID()+':'+name+':'+emoji]={name,emoji};return JSON.stringify(cats)},
+ moveTaskCategory:(id,cat,scope)=>{const t=tasks.find(t=>t.id===id);t.category=cat;return JSON.stringify(t)},
+ deleteCategory:(id,scope,count)=>{const moved=tasks.filter(t=>t.category===id);if(id==='other'||moved.length!==count)return JSON.stringify({error:'invalid'});for(const t of moved)t.category='other';delete cats[id];return JSON.stringify({moved:count})},
+ tasks:()=>JSON.stringify(tasks),permissions:()=>JSON.stringify({exact:true,notifications:true,fullScreen:true}),setTheme:()=>{},playFeedback:k=>window.cleanFeedback.push(k),
  save:raw=>{const v=JSON.parse(raw),old=tasks.find(t=>t.id===v.id);if(v.undoable)undo=old;v.alarmState=v.remind?'scheduled':'none';tasks=[...tasks.filter(t=>t.id!==v.id),v];return JSON.stringify(v)},
  removeAsync:id=>{undo=tasks.find(t=>t.id===id);tasks=tasks.filter(t=>t.id!==id);setTimeout(()=>window.deleteResult(id,{ok:true}),30)},
  undoLastChange:id=>{if(!undo||undo.id!==id)return JSON.stringify({error:'אין פעולה לביטול'});const old=undo;undo=null;tasks=[...tasks.filter(x=>x.id!==id),old];return JSON.stringify(old)}
@@ -98,7 +104,11 @@ await cleanPage.getByRole('button',{name:'התחל ניקוי ראש'}).click();
 assert.equal(await cleanPage.locator('.cleanup-card h2').textContent(),'משימה ישנה');
 assert.equal(await cleanPage.locator('nav button[data-screen=overview]').getAttribute('aria-current'),'page');
 if(shot)await cleanPage.screenshot({path:path.join(shot,'minddrop-cleanup-card.png')});
-await cleanPage.locator('.cleanup-actions .done').click();assert.equal(await cleanPage.locator('.cleanup-card h2').textContent(),'משימה באיחור');
+await cleanPage.locator('.cleanup-actions .done').click();assert.equal(await cleanPage.locator('#doneTaskName').textContent(),'משימה ישנה');
+assert.ok(await cleanPage.locator('#doneConfirm').isVisible());
+assert.equal(await cleanPage.evaluate(()=>JSON.parse(window.MindDropNative.tasks()).find(t=>t.id==='c1').status),'open');assert.deepEqual(await cleanPage.evaluate(()=>window.cleanFeedback),[]);
+await cleanPage.locator('#cancelDone').click();assert.equal(await cleanPage.locator('.cleanup-card h2').textContent(),'משימה ישנה');
+await cleanPage.locator('.cleanup-actions .done').click();if(shot)await cleanPage.screenshot({path:path.join(shot,'minddrop-cleanup-confirm.png')});await cleanPage.locator('#confirmDone').click();assert.equal(await cleanPage.locator('.cleanup-card h2').textContent(),'משימה באיחור');
 assert.match(await cleanPage.locator('.cleanup-meter-label').textContent(),/1 מתוך 3/);
 await cleanPage.locator('.cleanup-undo button').click();assert.equal(await cleanPage.locator('.cleanup-card h2').textContent(),'משימה ישנה');
 assert.equal(await cleanPage.locator('.cleanup-meter progress').evaluate(el=>el.value),0);
@@ -109,7 +119,7 @@ await cleanPage.waitForFunction(()=>document.querySelector('.cleanup-card h2')?.
 assert.equal(await cleanPage.evaluate(()=>JSON.parse(window.MindDropNative.tasks()).some(t=>t.id==='c1')),false);
 await cleanPage.locator('.cleanup-undo button').click();assert.equal(await cleanPage.locator('.cleanup-card h2').textContent(),'משימה ישנה');
 assert.equal(await cleanPage.evaluate(()=>JSON.parse(window.MindDropNative.tasks()).some(t=>t.id==='c1')),true);
-await cleanPage.locator('.cleanup-actions .done').click();
+await cleanPage.locator('.cleanup-actions .done').click();await cleanPage.locator('#confirmDone').click();
 await cleanPage.locator('.cleanup-actions .date').click();await cleanPage.locator('[data-cleanup-minutes="60"]').click();
 await cleanPage.locator('#cleanupRemind').check();await cleanPage.locator('#cleanupDateForm button[type=submit]').click();
 assert.equal(await cleanPage.locator('.cleanup-card h2').textContent(),'משימה ללא מועד');assert.match(await cleanPage.locator('.cleanup-meter-label').textContent(),/2 מתוך 3/);
@@ -120,6 +130,30 @@ assert.match(await cleanPage.locator('.cleanup-celebrate').textContent(),/1 דו
 const cleaned=await cleanPage.evaluate(()=>JSON.parse(window.MindDropNative.tasks()));assert.equal(cleaned.find(t=>t.id==='c1').status,'done');assert.ok(cleaned.find(t=>t.id==='c2').dueAt>Date.now());assert.equal(cleaned.find(t=>t.id==='c2').alarmState,'scheduled');assert.equal(cleaned.find(t=>t.id==='c3').dueAt,null);
 assert.deepEqual(await cleanPage.evaluate(()=>window.cleanFeedback),['done','restored','deleted','restored','done','rescheduled']);
 if(shot){await cleanPage.setViewportSize({width:393,height:785});await cleanPage.screenshot({path:path.join(shot,'minddrop-cleanup-finish.png')});}
+// Category management: create, assign, filter, cancel delete, confirm and preserve both open and completed tasks.
+await cleanPage.setViewportSize({width:320,height:568});await cleanPage.locator('nav button[data-screen=overview]').click();
+await cleanPage.locator('.category-manage').click();await cleanPage.locator('#categoryName').fill('גינה');
+await cleanPage.getByRole('button',{name:'בחר 🌻',exact:true}).click();await cleanPage.locator('#createCategoryForm button[type=submit]').click();
+assert.match(await cleanPage.locator('#categoryList').textContent(),/גינה/);
+await cleanPage.locator('#categoryName').fill('גינה');await cleanPage.locator('#createCategoryForm button[type=submit]').click();assert.match(await cleanPage.locator('#categoryError').textContent(),/כבר קיימת/);
+assert.ok(await cleanPage.locator('#categoriesDialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+if(shot){await cleanPage.setViewportSize({width:393,height:785});await cleanPage.screenshot({path:path.join(shot,'minddrop-categories.png')})}
+await cleanPage.locator('#closeCategories').click();const garden=await cleanPage.locator('.category-card').filter({hasText:'גינה'}).getAttribute('data-category');assert.ok(garden.startsWith('custom:'));
+const initial=await cleanPage.evaluate(()=>JSON.parse(window.MindDropNative.tasks()));
+await cleanPage.locator('nav button[data-screen=timeline]').click();
+await cleanPage.locator('.task-row').filter({hasText:'משימה באיחור'}).locator('.quick-move').click();
+await cleanPage.locator('#moveCategorySelect').selectOption(garden);await cleanPage.locator('#confirmMoveCategory').click();
+await cleanPage.locator('#toggleCompleted').click();await cleanPage.locator('.task-row').filter({hasText:'משימה ישנה'}).locator('.quick-move').click();await cleanPage.locator('#moveCategorySelect').selectOption(garden);await cleanPage.locator('#confirmMoveCategory').click();
+const moved=await cleanPage.evaluate(()=>JSON.parse(window.MindDropNative.tasks()));assert.equal(moved.filter(t=>t.category===garden).length,2);
+await cleanPage.locator('nav button[data-screen=overview]').click();await cleanPage.locator('.category-card').filter({hasText:'גינה'}).click();assert.equal(await cleanPage.locator('.task-row').count(),1);
+await cleanPage.locator('nav button[data-screen=overview]').click();await cleanPage.locator('.category-manage').click();
+await cleanPage.getByRole('button',{name:'מחק קטגוריה גינה'}).click();assert.match(await cleanPage.locator('#categoryDeleteDescription').textContent(),/2 המשימות/);
+await cleanPage.locator('#cancelCategoryDelete').click();assert.match(await cleanPage.locator('#categoryList').textContent(),/גינה/);
+await cleanPage.getByRole('button',{name:'מחק קטגוריה גינה'}).click();await cleanPage.locator('#confirmCategoryDelete').click();
+assert.equal(await cleanPage.locator('.category-list-row').filter({hasText:'גינה'}).count(),0);assert.equal(await cleanPage.getByRole('button',{name:'מחק קטגוריה כללי'}).count(),0);
+const after=await cleanPage.evaluate(()=>JSON.parse(window.MindDropNative.tasks()));
+for(const id of ['c1','c2']){const before=initial.find(t=>t.id===id),task=after.find(t=>t.id===id);assert.deepEqual({...task,category:before.category},before);assert.equal(task.category,'other')}
+assert.equal(after.length,initial.length);await cleanPage.locator('#closeCategories').click();
 assert.deepEqual(cleanErrors,[]);
 const aiPage=await browser.newPage({viewport:{width:393,height:785},deviceScaleFactor:1,isMobile:true,hasTouch:true,reducedMotion:"reduce"});
 const aiErrors=[];aiPage.on('pageerror',err=>aiErrors.push(err.message));

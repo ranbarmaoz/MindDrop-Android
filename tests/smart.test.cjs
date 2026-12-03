@@ -71,3 +71,9 @@ test('exact task status questions from the reported screenshot use stored rows',
  const b=Q.recognize('כמה משימות פתוחות שעוד לא בוצעו',a);
  assert.equal(b.status,'open');assert.match(Q.answer(b,tasks,now),/3 משימות פתוחות/);
 });
+
+test('custom category participates in classification and live task queries',()=>{
+ const custom='custom:example:גינה:🌻';C.categories[custom]='גינה';
+ try{assert.equal(C.metadata('גינה',true).category,custom);const q=Q.recognize('כמה משימות פתוחות יש בגינה?');assert.equal(q.category,custom);assert.match(Q.answer(q,[t('garden','להשקות',custom,'low',null)],now),/1 משימות פתוחות/);}
+ finally{delete C.categories[custom]}
+});

@@ -10,16 +10,17 @@ const finish=/^(?:סיימתי|זה הכל|זה הכול|אלו כל המשימ�
 const detailsAll=/^(?:השתמש(?:י)? בכותרות כפירוט|הכותרות מספיקות|אין פירוט נוסף לכולן|אין פירוט נוסף לכל המשימות)$/;
 const question=/^(?:מה|איך|למה|מדוע|מתי|איפה|האם|איזה|מי|כמה|אפשר|אני יכול|את יכולה|אתה יכול)(?:\s|$)/;
 // Classification is a user decision, not just a keyword guess. Parser defaults are suggestions.
-const categories={work:"עבודה",home:"בית ומשפחה",study:"לימודים",recovery:"החלמה",personal:"אישי",idea:"רעיונות",other:"אחר"};
+const categories={work:"עבודה",home:"בית ומשפחה",study:"לימודים",recovery:"החלמה",personal:"אישי",idea:"רעיונות",other:"כללי"};
 const priorities={urgent:"דחוף וחשוב",important:"חשוב אבל לא דחוף",low:"לא קריטי"};
-const aliases={work:"עבודה|מקצועי|מקצועית",home:"בית ומשפחה|משפחה|בית",study:"לימודים|לימוד",recovery:"החלמה|בריאות",personal:"אישי|אישית|חיים אישיים|פרטי|פרטית",idea:"רעיונות|רעיון",other:"אחר|אחרת"};
+const aliases={work:"עבודה|מקצועי|מקצועית",home:"בית ומשפחה|משפחה|בית",study:"לימודים|לימוד",recovery:"החלמה|בריאות",personal:"אישי|אישית|חיים אישיים|פרטי|פרטית",idea:"רעיונות|רעיון",other:"כללי|אחר|אחרת"};
 function improvise(raw){return /^תאלתר(?:י)?\s*[,;:]\s*/u.test(raw.trim())|| /(?:^|[\s,;.!?:])תאלתר(?:י)?(?:\s+(?:לכולן|לכולם|לכל המשימות|לגבי הסיווג))?[.!?\s]*$/u.test(raw.trim())}
 function stripImprovise(raw){return raw.trim().replace(/^תאלתר(?:י)?\s*[,;:]\s*/u,"").replace(/(?:^|[\s,;.!?:])תאלתר(?:י)?(?:\s+(?:לכולן|לכולם|לכל המשימות|לגבי הסיווג))?[.!?\s]*$/u,"").trim()}
 function allMeta(raw){return /(?:לכולן|לכולם|לכל המשימות|כל המשימות הן|קטגוריה משותפת|עדיפות משותפת)/.test(raw)}
 function metadata(raw,answer=false){
  let t=P.normalize(raw).replace(/[״"]/g,"").trim(),category=null,priority=null;
  const values=[];
- for(const [key,a]of Object.entries(aliases)){
+ for(const [key,name]of Object.entries(categories)){
+  const a=aliases[key]||name.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
   const contextual=new RegExp("(?:קטגוריה(?: משותפת)?\\s*[:=-]?\\s*|סיווג\\s*[:=-]?\\s*|קשור(?:ה)?\\s+ל|שייך(?:ת)?\\s+ל|זה\\s+(?:ל|ב)?|משימ(?:ת|ות)\\s+)(?:"+a+")(?=\\s|[,;.!?]|$)");
   const direct=new RegExp("(?:^|[,;:]\\s*|(?:^|\\s)לכולן\\s*[:=-]?\\s*|(?:^|\\s)לכל המשימות\\s*[:=-]?\\s*)(?:"+a+")(?=\\s*(?:[,;.!?]|$)|\\s+(?:דחוף|חשוב|לא קריטי|עדיפות))");
   if(contextual.test(t)||(answer&&direct.test(t)))values.push(key)
@@ -35,7 +36,7 @@ function annotate(e,raw,answer=false){e.meta=e.meta||{};const m=metadata(raw,ans
 function metadataIndex(s){return s.items.findIndex(e=>e.task&&(!e.meta?.category||!e.meta?.priority))}
 function prepareMetadata(s){
  for(const e of s.items){e.meta=e.meta||{};if(!e.task)continue;
-   if(e.meta.improvise||s.improvise){e.meta.category=e.meta.category||e.task.category||"other";e.meta.priority=e.meta.priority||e.task.priority||"low";}
+   if(e.meta.improvise||s.improvise){e.meta.category=e.meta.category||(categories[e.task.category]?e.task.category:"other");e.meta.priority=e.meta.priority||e.task.priority||"low";}
    if(e.meta.category)e.task.category=e.meta.category;if(e.meta.priority)e.task.priority=e.meta.priority;
  }
 }
