@@ -166,7 +166,7 @@ Never output a command to commit, never authorize an action on the user's behalf
                 }
                 val config = ConversationConfig(systemInstruction = Contents.of(SYSTEM), samplerConfig = SamplerConfig(topK = 8, topP = 0.9, temperature = 0.05))
                 val answer = engine!!.createConversation(config).use { conversation ->
-                    conversation.sendMessage(prompt).text
+                    conversation.sendMessage(prompt).toString()
                 }
                 response = if (answer.isBlank() || answer.length > 24000) JSONObject().put("error", "לא התקבלה תשובה תקינה מהמודל.").toString()
                     else JSONObject().put("text", answer).toString()
