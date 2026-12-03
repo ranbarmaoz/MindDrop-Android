@@ -1,4 +1,4 @@
-name: Build MindDrop Android
+name: Build MindDrop Android v2
 on:
   workflow_dispatch:
   push:
@@ -41,5 +41,25 @@ jobs:
         run: gradle --no-daemon :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: MindDrop-Android-test
+          name: MindDrop-Android-v2-test
           path: app/build/outputs/apk/debug/app-debug.apk
+      - name: Preserve Android signing utility for local signing
+        uses: actions/upload-artifact@v4
+        with:
+          name: Android-apksigner
+          path: ${{ env.ANDROID_HOME }}/build-tools/35.0.0/lib/apksigner.jar
+  ui:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Playwright
+        run: npm install --no-save --no-package-lock playwright@1.62.1
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Test Hebrew UI and mobile layouts
+        run: mkdir -p screenshots && UI_SCREENSHOTS="$PWD/screenshots" node tests/ui-smoke.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: MindDrop-v2-UI-preview
+          path: screenshots/

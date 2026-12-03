@@ -9,17 +9,44 @@ import android.provider.Settings;
 import android.speech.RecognizerIntent;
 import android.webkit.*;
 import android.view.*;
+import android.widget.FrameLayout;
 import android.graphics.Color;
 import org.json.*;
 import java.util.*;
 public class MainActivity extends Activity{
- private WebView web;private static final int MIC=41,NOTIFY=42;
+ private WebView web;private FrameLayout root;private static final int MIC=41,NOTIFY=42;
  @Override public void onCreate(Bundle b){super.onCreate(b);
-  getWindow().setStatusBarColor(Color.rgb(247,247,252));getWindow().setNavigationBarColor(Color.rgb(247,247,252));
-  web=new WebView(this);web.setBackgroundColor(Color.rgb(247,247,252));web.getSettings().setJavaScriptEnabled(true);web.getSettings().setDomStorageEnabled(true);web.getSettings().setAllowFileAccess(false);web.getSettings().setAllowContentAccess(false);web.getSettings().setBlockNetworkLoads(true);
+  getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+  root=new FrameLayout(this);root.setBackgroundColor(Color.rgb(246,247,251));
+  web=new WebView(this);web.setBackgroundColor(Color.rgb(246,247,251));web.getSettings().setJavaScriptEnabled(true);web.getSettings().setDomStorageEnabled(true);web.getSettings().setAllowFileAccess(false);web.getSettings().setAllowContentAccess(false);web.getSettings().setBlockNetworkLoads(true);
   web.addJavascriptInterface(new Bridge(),"MindDropNative");web.setWebViewClient(new WebViewClient(){@Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return true;}});
-  if(Build.VERSION.SDK_INT>=35)web.setOnApplyWindowInsetsListener((v,insets)->{android.graphics.Insets edge=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.ime());v.setPadding(edge.left,edge.top,edge.right,edge.bottom);return insets;});
-  setContentView(web);web.loadUrl("file:///android_asset/index.html");
+  // The root owns system/IME insets, rather than merely padding the WebView's HTML canvas.
+  // Its measured child size shrinks with the keyboard, allowing the chat and navigation to stay visible.
+  if(Build.VERSION.SDK_INT>=30){
+   getWindow().setDecorFitsSystemWindows(false);
+   getWindow().setStatusBarColor(Color.TRANSPARENT);getWindow().setNavigationBarColor(Color.TRANSPARENT);
+   getWindow().setNavigationBarContrastEnforced(false);
+   root.setOnApplyWindowInsetsListener((v,insets)->{
+    android.graphics.Insets edge=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
+    v.setPadding(edge.left,edge.top,edge.right,edge.bottom);
+    return WindowInsets.CONSUMED;
+   });
+  }else{
+   getWindow().setStatusBarColor(Color.rgb(246,247,251));getWindow().setNavigationBarColor(Color.rgb(246,247,251));
+  }
+  root.addView(web,new FrameLayout.LayoutParams(-1,-1));setContentView(root);root.requestApplyInsets();setTheme(false);
+  web.loadUrl("file:///android_asset/index.html");
+ }
+ private void setTheme(boolean dark){
+  int color=dark?0xFF101522:0xFFF6F7FB;
+  if(root!=null)root.setBackgroundColor(color);
+  if(web!=null)web.setBackgroundColor(color);
+  if(Build.VERSION.SDK_INT>=30){
+   WindowInsetsController c=getWindow().getInsetsController();if(c!=null){int flags=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;c.setSystemBarsAppearance(dark?0:flags,flags);}
+  }else{
+   getWindow().setStatusBarColor(color);getWindow().setNavigationBarColor(color);
+   getWindow().getDecorView().setSystemUiVisibility(dark?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+  }
  }
  @Override protected void onResume(){super.onResume();AlarmScheduler.reconcilePermissions(this);if(web!=null)web.post(()->web.evaluateJavascript("window.refreshFromNative && window.refreshFromNative()",null));}
  @Override public void onRequestPermissionsResult(int r,String[] p,int[] grants){super.onRequestPermissionsResult(r,p,grants);if(web!=null)web.evaluateJavascript("window.refreshFromNative && window.refreshFromNative()",null);}
@@ -33,6 +60,7 @@ public class MainActivity extends Activity{
  public final class Bridge {
   @JavascriptInterface public String tasks(){return TaskStore.all(MainActivity.this).toString();}
   @JavascriptInterface public String permissions(){JSONObject p=new JSONObject();TaskStore.change(p,"exact",AlarmScheduler.exactAllowed(MainActivity.this));TaskStore.change(p,"notifications",AlarmScheduler.notificationsAllowed(MainActivity.this));TaskStore.change(p,"fullScreen",Build.VERSION.SDK_INT<34||getSystemService(NotificationManager.class).canUseFullScreenIntent());return p.toString();}
+  @JavascriptInterface public void setTheme(boolean dark){runOnUiThread(()->MainActivity.this.setTheme(dark));}
   @JavascriptInterface public void requestSetup(){runOnUiThread(()->setup());}
   @JavascriptInterface public void dictate(){runOnUiThread(()->speech());}
   @JavascriptInterface public String save(String json){try{

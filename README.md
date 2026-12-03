@@ -32,3 +32,11 @@ Requires JDK 17, Gradle 8.9, Android SDK Platform 35 and Build Tools 35.0.0. And
 7. Check with silent mode and Do Not Disturb. Android and manufacturer restrictions, alarm volume, force-stop, disabled permissions, device power loss and other settings can prevent delivery or sound. Never claim guaranteed behavior without these tests.
 
 The app provides local Android notifications rather than remote push messages. Core scheduling and storage do not require a server.
+
+## v2 beta
+- New Calm Technology interface: light / dark / system, fixed navigation, responsive dialog sizing, compact assistant bubbles.
+- The Android parent view handles system overlays and IME insets to measure WebView content correctly.
+- Greetings and unrelated text do not create tasks; genuine missing details trigger one question, with explicit undated capture.
+- Additional UI smoke tests use Chromium with a simulated native bridge. These are not real-device or alarm tests.
+- This beta installs beside the first APK as `com.minddrop.reminder.v2`, preserving original tasks and alarms instead of requiring deletion. Data is local to each installation; migrate manually if needed.
+- The initial APK used a one-off CI debug signature. Future v2+ APKs should use a persistent private development signing key, kept outside Git.
