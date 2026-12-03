@@ -14,9 +14,10 @@ import android.graphics.Color;
 import org.json.*;
 import java.util.*;
 public class MainActivity extends Activity{
- private boolean webReady;private WebView web;private FrameLayout root;private CloudClient cloud;private final Handler timer=new Handler(Looper.getMainLooper());private final Runnable periodic=new Runnable(){public void run(){if(cloud!=null)cloud.sync();timer.postDelayed(this,30000);}};private static final int MIC=41,NOTIFY=42;
+ private boolean webReady;private LocalAi localAi;private WebView web;private FrameLayout root;private CloudClient cloud;private final Handler timer=new Handler(Looper.getMainLooper());private final Runnable periodic=new Runnable(){public void run(){if(cloud!=null)cloud.sync();timer.postDelayed(this,30000);}};private static final int MIC=41,NOTIFY=42;
  @Override public void onCreate(Bundle b){super.onCreate(b);
   getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+  localAi=new LocalAi(this);
   root=new FrameLayout(this);root.setBackgroundColor(Color.rgb(246,247,251));
   web=new WebView(this);web.setBackgroundColor(Color.rgb(246,247,251));web.getSettings().setJavaScriptEnabled(true);web.getSettings().setDomStorageEnabled(true);web.getSettings().setAllowFileAccess(false);web.getSettings().setAllowContentAccess(false);web.getSettings().setBlockNetworkLoads(true);
   web.addJavascriptInterface(new Bridge(),"MindDropNative");web.setWebViewClient(new WebViewClient(){@Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return true;}@Override public void onPageFinished(WebView v,String u){webReady=true;deliverFollowup();}});
@@ -55,6 +56,7 @@ public class MainActivity extends Activity{
  }
  @Override protected void onResume(){super.onResume();AlarmScheduler.reconcilePermissions(this);if(web!=null)web.post(()->web.evaluateJavascript("window.refreshFromNative && window.refreshFromNative()",null));if(cloud!=null){cloud.sync();cloud.checkUpdate(false);}timer.removeCallbacks(periodic);timer.postDelayed(periodic,30000);}
  @Override protected void onPause(){timer.removeCallbacks(periodic);super.onPause();}
+ @Override protected void onDestroy(){if(localAi!=null)localAi.shutdown();super.onDestroy();}
  @Override public void onRequestPermissionsResult(int r,String[] p,int[] grants){super.onRequestPermissionsResult(r,p,grants);if(web!=null)web.evaluateJavascript("window.refreshFromNative && window.refreshFromNative()",null);}
  private void setup(){if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},NOTIFY);return;}
   if(!AlarmScheduler.notificationsAllowed(this)){startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));return;}
@@ -64,6 +66,17 @@ public class MainActivity extends Activity{
  private void speech(){Intent i=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_LANGUAGE,"he-IL").putExtra(RecognizerIntent.EXTRA_PROMPT,"מה להזכיר לך?");try{startActivityForResult(i,MIC);}catch(Exception e){web.evaluateJavascript("window.speechError && window.speechError()",null);}}
  @Override protected void onActivityResult(int r,int result,Intent data){super.onActivityResult(r,result,data);if(r==MIC&&result==RESULT_OK&&data!=null){ArrayList<String> a=data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);if(a!=null&&!a.isEmpty())web.evaluateJavascript("window.acceptSpeech && window.acceptSpeech("+JSONObject.quote(a.get(0))+")",null);}}
  public final class Bridge {
+  @JavascriptInterface public void playFeedback(String action){TaskFeedback.play(MainActivity.this,action);}
+  @JavascriptInterface public String aiState(){return localAi.state();}
+  @JavascriptInterface public String aiDownload(){return localAi.download();}
+  @JavascriptInterface public String aiCancelDownload(){return localAi.cancelDownload();}
+  @JavascriptInterface public void aiAsk(String requestId,String prompt,String scope){
+   if(!TaskStore.scope(MainActivity.this).equals(scope)||requestId.length()>80)return;
+   localAi.ask(prompt,result->runOnUiThread(()->{
+    if(!isDestroyed()&&web!=null&&TaskStore.scope(MainActivity.this).equals(scope))
+      web.evaluateJavascript("window.localAiResult && window.localAiResult("+JSONObject.quote(requestId)+","+JSONObject.quote(result)+")",null);
+   }));
+  }
   @JavascriptInterface public String tasks(){return TaskStore.all(MainActivity.this).toString();}
   @JavascriptInterface public String accountState(){return cloud.state().toString();}
   @JavascriptInterface public void accountLogin(String email,String password,boolean signup){cloud.login(email,password,signup);}

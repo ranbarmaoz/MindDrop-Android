@@ -148,5 +148,5 @@ function advance(raw,now=new Date(),pending=null){
  else{e.pending=p.pending;e.question=p.question;e.past=false;}
  return next(s,now);
 }
-const api={advance,firstIncomplete,migrate};if(typeof module!=="undefined")module.exports=api;else root.MindConversation=api;
+const api={advance,firstIncomplete,migrate,review:next};if(typeof module!=="undefined")module.exports=api;else root.MindConversation=api;
 })(typeof window!=="undefined"?window:globalThis);

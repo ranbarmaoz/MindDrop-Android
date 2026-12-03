@@ -6,7 +6,7 @@ const {pathToFileURL}=require('node:url');
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox','--disable-dev-shm-usage']});
 const page=await browser.newPage({viewport:{width:393,height:785},deviceScaleFactor:1,isMobile:true,hasTouch:true,reducedMotion:"reduce"});
 const errors=[];page.on('pageerror',err=>errors.push(err.message));
-await page.addInitScript(()=>{let tasks=[],seq=0;window.MindDropNative={tasks:()=>JSON.stringify(tasks),permissions:()=>JSON.stringify({exact:true,notifications:true,fullScreen:true}),save:t=>{const v=JSON.parse(t);v.id=v.id||'test-'+(++seq);v.createdAt=Date.now();v.alarmState=v.remind?'scheduled':'none';tasks=[...tasks.filter(x=>x.id!==v.id),v];return JSON.stringify(v)},removeAsync:id=>{tasks=tasks.filter(x=>x.id!==id);setTimeout(()=>window.deleteResult(id,{ok:true}),30)},setTheme:()=>{},requestSetup:()=>{},dictate:()=>{}}});
+await page.addInitScript(()=>{let tasks=[],seq=0;window.feedbackEvents=[];window.MindDropNative={tasks:()=>JSON.stringify(tasks),permissions:()=>JSON.stringify({exact:true,notifications:true,fullScreen:true}),save:t=>{const v=JSON.parse(t);v.id=v.id||'test-'+(++seq);v.createdAt=Date.now();v.alarmState=v.remind?'scheduled':'none';tasks=[...tasks.filter(x=>x.id!==v.id),v];return JSON.stringify(v)},removeAsync:id=>{tasks=tasks.filter(x=>x.id!==id);setTimeout(()=>window.deleteResult(id,{ok:true}),30)},setTheme:()=>{},requestSetup:()=>{},dictate:()=>{},playFeedback:kind=>window.feedbackEvents.push(kind)}});
 await page.goto(pathToFileURL(path.join(__dirname,'../app/src/main/assets/index.html')).href);
 await page.waitForSelector('#welcome:not(.hidden)');await page.evaluate(()=>document.fonts.ready);assert.ok(await page.evaluate(()=>[...document.fonts].some(f=>f.family==='Rubik'&&f.status==='loaded')),'Rubik font did not load');await page.waitForTimeout(200);
 const shot=process.env.UI_SCREENSHOTS;if(shot){await page.waitForTimeout(200);await page.screenshot({path:path.join(shot,'minddrop-welcome.png')});}
@@ -23,7 +23,7 @@ assert.equal(await page.locator('#editDetails').inputValue(),'שתי שקיות 
 // Cancel must retain the reminder and confirm must actually remove it without marking it done.
 await page.locator('#delete').click();await page.waitForSelector('#deleteConfirm[open]');assert.equal(await page.locator('#deleteTaskName').textContent(),'לקנות חלב');if(shot)await page.screenshot({path:path.join(shot,'minddrop-delete-confirm.png')});
 await page.locator('#cancelDelete').click();assert.ok(await page.locator('#editor').isVisible());assert.equal(await page.locator('.bubble.bot.task').count(),2);
-await page.locator('#delete').click();await page.locator('#confirmDelete').click();await page.waitForSelector('#editor',{state:'hidden'});assert.equal(await page.locator('#editor').isVisible(),false);assert.equal(await page.locator('.bubble.bot.task').count(),1);assert.match(await page.locator('#toast').textContent(),/נמחקה/);
+await page.locator('#delete').click();await page.locator('#confirmDelete').click();await page.waitForSelector('#editor',{state:'hidden'});assert.equal(await page.locator('#editor').isVisible(),false);assert.equal(await page.locator('.bubble.bot.task').count(),1);assert.match(await page.locator('#toast').textContent(),/נמחקה/);assert.equal(await page.locator('#actionFeedback').getAttribute('data-kind'),'deleted');assert.deepEqual(await page.evaluate(()=>window.feedbackEvents),['deleted']);
 await send('תזכיר לי עוד שתי דקות לקנות חלב');assert.equal(await page.locator('.bubble.bot.task').count(),1);await send('שתי שקיות חלב');await page.getByRole('button',{name:'אישור ושמירה',exact:true}).click();assert.equal(await page.locator('.bubble.bot.task').count(),2);
 await page.setViewportSize({width:393,height:785});await page.waitForTimeout(250);
 await page.locator('nav button[data-screen=overview]').click();assert.equal(await page.locator('.all-card b').textContent(),'2');if(shot){await page.waitForTimeout(200);await page.screenshot({path:path.join(shot,'minddrop-overview.png')});}
@@ -40,7 +40,47 @@ assert.equal(await page.locator('.draft-row').count(),0);assert.equal(await page
 assert.match(await page.locator('.bubble.bot').last().textContent(),/נשמרו 10 מתוך 10 משימות. 10 צלצולים תוזמנו/);
 await page.locator('.bubble.bot.task').last().locator('summary').click();assert.match(await page.locator('.bubble.bot.task').last().locator('.task-details p').textContent(),/משימה 10/);
 await page.evaluate(()=>window.startFollowup('משימת בדיקה'));assert.match(await page.locator('.bubble.bot').last().textContent(),/משימת בדיקה/);
+await page.locator('nav button[data-screen=timeline]').click();
+const firstTask=page.locator('.task-row').first();await firstTask.locator('.quick-complete').click();
+assert.equal(await page.locator('.task-row').count(),11);
+assert.equal(await page.locator('#feedbackTitle').textContent(),'המשימה בוצעה!');
+assert.equal(await page.locator('#actionFeedback').getAttribute('data-kind'),'done');
+assert.deepEqual(await page.evaluate(()=>window.feedbackEvents),['deleted','done']);
+if(shot)await page.screenshot({path:path.join(shot,'minddrop-done-feedback.png')});
+await page.locator('#toggleCompleted').click();assert.equal(await page.locator('.task-row').count(),1);
 assert.deepEqual(errors,[]);
+const aiPage=await browser.newPage({viewport:{width:393,height:785},deviceScaleFactor:1,isMobile:true,hasTouch:true,reducedMotion:"reduce"});
+const aiErrors=[];aiPage.on('pageerror',err=>aiErrors.push(err.message));
+await aiPage.addInitScript(()=>{
+ let mode='missing',tasks=[];window.aiInputs=[];
+ window.MindDropNative={
+ tasks:()=>JSON.stringify(tasks),permissions:()=>JSON.stringify({exact:true,notifications:true,fullScreen:true}),
+ save:t=>{const v=JSON.parse(t);v.id='ai-'+(tasks.length+1);v.createdAt=Date.now();v.alarmState=v.remind?'scheduled':'none';tasks.push(v);return JSON.stringify(v)},
+ setTheme:()=>{},aiState:()=>JSON.stringify({status:mode,percent:mode==='downloading'?30:100}),
+ aiDownload:()=>{mode='downloading';return JSON.stringify({status:mode,percent:30})},
+ aiCancelDownload:()=>{mode='missing';return JSON.stringify({status:mode})},
+ aiAsk:(id,encoded)=>{const prompt=JSON.parse(encoded);window.aiInputs.push(prompt);setTimeout(()=>{
+ const p=prompt.latestUserMessage.includes('מה המצב')?{type:'reply',message:'מעולה! איך הולך?'}:{type:'reminders',items:[{title:'לקרוא ספר',details:'פרק על מערכים',when:'מחר ב-12:00',remind:true}]};
+ window.localAiResult(id,JSON.stringify({text:JSON.stringify(p)}));
+ },650)}
+ };
+ window.mockReady=()=>{mode='ready'};
+});
+await aiPage.goto(pathToFileURL(path.join(__dirname,'../app/src/main/assets/index.html')).href);
+await aiPage.waitForSelector('#aiBanner:not(.hidden)');await aiPage.locator('#aiAction').click();await aiPage.waitForSelector('#aiSetup[open]');
+await aiPage.locator('#aiDownloadStart').click();assert.equal(await aiPage.locator('#aiProgress').evaluate(el=>el.value),30);
+await aiPage.evaluate(()=>window.mockReady());await aiPage.waitForFunction(()=>document.querySelector('#chatStatus').textContent.includes('AI מקומי'));
+await aiPage.locator('#input').fill('מה המצב?');await aiPage.locator('#send').click();
+await aiPage.waitForSelector('.typing');await aiPage.waitForFunction(()=>document.querySelector('#messages').textContent.includes('מעולה! איך הולך?'));
+assert.equal(await aiPage.locator('.bubble.bot.task').count(),0);
+await aiPage.locator('#input').fill('אני צריך לזכור מחר ב-12:00 לקרוא ספר, פרק על מערכים');await aiPage.locator('#send').click();
+await aiPage.getByRole('button',{name:'אישור ושמירה',exact:true}).waitFor();
+assert.equal(await aiPage.locator('.bubble.bot.task').count(),0);
+assert.equal(await aiPage.locator('.draft-row').count(),1);
+if(shot)await aiPage.screenshot({path:path.join(shot,'minddrop-local-ai.png')});
+await aiPage.getByRole('button',{name:'אישור ושמירה',exact:true}).click();
+assert.equal(await aiPage.locator('.bubble.bot.task').count(),1);
+assert.equal(await aiPage.evaluate(()=>window.aiInputs.length),2);assert.deepEqual(aiErrors,[]);
 const accountPage=await browser.newPage({viewport:{width:393,height:785},deviceScaleFactor:1,isMobile:true,hasTouch:true,reducedMotion:"reduce"});
 const accountErrors=[];accountPage.on('pageerror',err=>accountErrors.push(err.message));
 await accountPage.addInitScript(()=>{
