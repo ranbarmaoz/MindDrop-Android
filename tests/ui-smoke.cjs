@@ -13,6 +13,7 @@ const shot=process.env.UI_SCREENSHOTS;if(shot){await page.waitForTimeout(200);aw
 async function idle(p=page){await p.waitForFunction(()=>!document.querySelector('#send').disabled)}
 async function send(t){await page.locator('#input').fill(t);await page.locator('#send').click();await idle()}
 async function replyButton(name){await page.getByRole('button',{name,exact:true}).click();await idle()}
+await send('יש לי כמה משימות');assert.equal(await page.locator('.draft-panel').getAttribute('data-phase'),'collect');await send('בטל');
 await send('מה המצב?');assert.equal(await page.locator('.bubble.bot.task').count(),0);assert.match(await page.locator('.bubble.bot').last().textContent(),/היי/);
 await send('תזכיר לי מחר להכין שיעור');assert.match(await page.locator('.bubble.bot').last().textContent(),/באיזו שעה/);
 await replyButton('לא משנה, 12:00');assert.equal(await page.locator('.bubble.bot.task').count(),0);await send('להכין תרגיל על מערכים');assert.match(await page.locator('.bubble.bot').last().textContent(),/קטגוריה.*עדיפות/);if(shot)await page.screenshot({path:path.join(shot,'minddrop-classify.png')});await replyButton('עבודה');await replyButton('חשוב אבל לא דחוף');await replyButton('אישור ושמירה');assert.equal(await page.locator('.bubble.bot.task').count(),1);

@@ -13,8 +13,8 @@ const question=/^(?:מה|איך|למה|מדוע|מתי|איפה|האם|איזה|
 const categories={work:"עבודה",home:"בית ומשפחה",study:"לימודים",recovery:"החלמה",personal:"אישי",idea:"רעיונות",other:"אחר"};
 const priorities={urgent:"דחוף וחשוב",important:"חשוב אבל לא דחוף",low:"לא קריטי"};
 const aliases={work:"עבודה|מקצועי|מקצועית",home:"בית ומשפחה|משפחה|בית",study:"לימודים|לימוד",recovery:"החלמה|בריאות",personal:"אישי|אישית|חיים אישיים|פרטי|פרטית",idea:"רעיונות|רעיון",other:"אחר|אחרת"};
-function improvise(raw){return /(?:^|[\s,;.!?:])תאלתר(?:י)?(?:\s+(?:לכולן|לכולם|לכל המשימות|לגבי הסיווג))?[.!?\s]*$/u.test(raw.trim())}
-function stripImprovise(raw){return raw.trim().replace(/(?:^|[\s,;.!?:])תאלתר(?:י)?(?:\s+(?:לכולן|לכולם|לכל המשימות|לגבי הסיווג))?[.!?\s]*$/u,"").trim()}
+function improvise(raw){return /^תאלתר(?:י)?\s*[,;:]\s*/u.test(raw.trim())|| /(?:^|[\s,;.!?:])תאלתר(?:י)?(?:\s+(?:לכולן|לכולם|לכל המשימות|לגבי הסיווג))?[.!?\s]*$/u.test(raw.trim())}
+function stripImprovise(raw){return raw.trim().replace(/^תאלתר(?:י)?\s*[,;:]\s*/u,"").replace(/(?:^|[\s,;.!?:])תאלתר(?:י)?(?:\s+(?:לכולן|לכולם|לכל המשימות|לגבי הסיווג))?[.!?\s]*$/u,"").trim()}
 function allMeta(raw){return /(?:לכולן|לכולם|לכל המשימות|כל המשימות הן|קטגוריה משותפת|עדיפות משותפת)/.test(raw)}
 function metadata(raw,answer=false){
  let t=P.normalize(raw).replace(/[״"]/g,"").trim(),category=null,priority=null;

@@ -47,3 +47,9 @@ test('model query tool strictly validates filters and never saves data',()=>{
  const r=AI.apply(payload,'כמה מטרות לעבודה יש לי',null,now);assert.equal(r.kind,'query');assert.match(Q.answer(r.query,tasks,now),/1 משימות פתוחות/);
  assert.throws(()=>AI.parseModel(JSON.stringify({type:'query',query:{action:'delete'}})));
 });
+
+test('batch declarations route into collection instead of live task count',()=>{
+ for(const declaration of ['יש לי כמה משימות','יש לי בשבילך 3 תזכורות','יש לי שתי משימות']){assert.equal(Q.recognize(declaration),null);assert.equal(C.advance(declaration,now).pending.phase,'collect')}
+ assert.equal(Q.recognize('יש לי משימות היום?').action,'list');
+ assert.equal(C.advance('תאלתר, '+request,now).pending.phase,'review');
+});
