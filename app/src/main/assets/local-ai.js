@@ -3,15 +3,30 @@
 "use strict";
 const P=typeof module!=="undefined"?require("./parser.js"):root.MindParser;
 const C=typeof module!=="undefined"?require("./conversation.js"):root.MindConversation;
+const Q=typeof module!=="undefined"?require("./task-query.js"):root.MindTaskQuery;
 const control=/^(?:כן|אישור|אשר|אשרי|מאשר|מאשרת|אישור ושמירה|אשר הכל|אשר הכול|כן,? שמור(?: הכל| הכול)?|שמור את כולן|בטל|בטלי|ביטול|עזוב|עזבי|בטל הכל|בטל הכול|סיימתי|זה הכל|זה הכול|אלו כל המשימות|אלה כל המשימות|זהו|השתמש(?:י)? בכותרות כפירוט|הכותרות מספיקות|אין פירוט נוסף(?: לכולן| לכל המשימות)?|לא משנה(?:,? 12:00)?|בלי תזכורת|אשר(?:י)? מספר משימות|אשר(?:י)? את המספר|(?:ערוך|ערכי|תקן|תקני|שנה|שני) משימה\s+\d{1,2})$/;
 function normalized(t){return P.normalize(t).replace(/[.!?]+$/,"").trim()}
 function useModel(text,pending){
  const t=normalized(text),s=C.migrate(pending);
  // Deterministic safety for typed approvals, explicit batches, and numeric calculations.
- if(control.test(t)||/^\d{1,2}[.)]\s+/m.test(text)||/(?:יש לי(?: בשבילך)?|צור(?:י)? לי|תיצור(?:י)? לי|הגדר(?:י)? לי|תקבע(?:י)? לי|תוסיף(?:י)? לי)\s+(?:\d{1,3}|[א-ת]+(?:\s+עשר(?:ה)?)?)\s+(?:תזכורות|משימות)/.test(t))return false;
- if(s?.collecting||["count","edit","review"].includes(s?.phase))return false;
+ if(/^תאלתר(?:י)?(?:\s+לכולן)?[.!?]?$/.test(t)||control.test(t)||/^\d{1,2}[.)]\s+/m.test(text)||/(?:יש לי(?: בשבילך)?|צור(?:י)? לי|תיצור(?:י)? לי|הגדר(?:י)? לי|תקבע(?:י)? לי|תוסיף(?:י)? לי)\s+(?:\d{1,3}|[א-ת]+(?:\s+עשר(?:ה)?)?)\s+(?:תזכורות|משימות)/.test(t))return false;
+ if(s?.collecting||["count","edit","review","classify"].includes(s?.phase))return false;
  // A short explicit temporal answer to a question should not be reinterpreted.
  if(s?.phase==="clarify"&&(P.findDate(t,new Date())||P.findTime(t,true))&&t.length<60)return false;
+ return true;
+}
+// Fast path never waits for the local language model on routine turns.
+function routeModel(text,pending,basic,preference="fast"){
+ if(!useModel(text,pending))return false;
+ if(P.greeting(normalized(text)))return false;
+ if(preference==="deep")return true;
+ if(pending)return false;
+ if(basic.pending){
+  if(/^האם ״/.test(basic.text||""))return true;
+  // A recognized single request is safe to clarify deterministically. A sentence
+  // that may contain multiple independent actions is better interpreted by the model.
+  return /(?:ואחר כך|ולאחר מכן|שעתיים אחר כך|וגם|בנוסף|ול[א-ת]{3,})/.test(text);
+ }
  return true;
 }
 function envelope(text,pending,messages,now){
@@ -26,6 +41,7 @@ function parseModel(raw){
  let text=raw.trim(),fence=text.match(/^\x60\x60\x60(?:json)?\s*([\s\S]*?)\s*\x60\x60\x60$/i);if(fence)text=fence[1].trim();
  const p=JSON.parse(text);
  if(!p||typeof p!=="object"||Array.isArray(p))throw Error("Invalid model response");
+ if(p.type==="query")return {type:"query",query:Q.validate(p.query)};
  if(p.type==="reply"){
   if(typeof p.message!=="string"||!p.message.trim()||p.message.length>1200)throw Error("Invalid reply");
   return {type:"reply",message:p.message.trim()};
@@ -47,6 +63,7 @@ function parseModel(raw){
 }
 function apply(raw,original,pending,now){
  const output=parseModel(raw),s=C.migrate(pending);
+ if(output.type==="query")return {kind:"query",pending:s,query:output.query};
  if(output.type==="reply")return {kind:"reply",pending:s,text:output.message};
  if(output.type==="clarification"){
   if(s?.phase!=="clarify")throw Error("No task to clarify");
@@ -69,8 +86,10 @@ function apply(raw,original,pending,now){
   if(result.kind==="ask")return {raw:x.title,pending:result.pending,question:result.question};
   throw Error("Model task cannot be parsed");
  });
- const state={type:"session",expected:items.length,collecting:false,shared:"",items,editing:null,phase:"collect",countMismatch:false};
+ const state={type:"session",expected:items.length,collecting:false,shared:"",items,editing:null,phase:"collect",countMismatch:false,improvise:C.improvise(original)};
+ if(items.length===1||C.allMeta(original))for(const e of items)C.annotate(e,original,items.length>1);
+
  return C.review(state,now,"זיהיתי "+items.length+" "+(items.length===1?"משימה. ":"משימות נפרדות. "));
 }
-const api={useModel,envelope,parseModel,apply};if(typeof module!=="undefined")module.exports=api;else root.MindAi=api;
+const api={useModel,routeModel,envelope,parseModel,apply};if(typeof module!=="undefined")module.exports=api;else root.MindAi=api;
 })(typeof window!=="undefined"?window:globalThis);

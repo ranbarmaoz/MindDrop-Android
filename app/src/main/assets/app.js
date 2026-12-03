@@ -4,13 +4,13 @@ const $=id=>document.getElementById(id), native=window.MindDropNative;
 const cats={work:{name:"עבודה",icon:'<rect x="3" y="7" width="18" height="13" rx="3"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18"/>'},home:{name:"בית ומשפחה",icon:'<path d="m3 11 9-8 9 8M5 10v10h14V10M10 20v-6h4v6"/>'},study:{name:"לימודים",icon:'<path d="M12 6C9 3 5 3 3 4v15c3-1 6 0 9 2 3-2 6-3 9-2V4c-3-1-6 0-9 2ZM12 6v15"/>'},recovery:{name:"החלמה",icon:'<path d="M12 20 4.7 12.6a5 5 0 0 1 7.3-6.8 5 5 0 0 1 7.3 6.8Z"/>'},personal:{name:"אישי",icon:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>'},idea:{name:"רעיונות",icon:'<path d="M9 18h6M10 21h4M8 14a6 6 0 1 1 8 0l-1 2H9Z"/>'},other:{name:"אחר",icon:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'}};
 const priorities={urgent:"דחוף וחשוב",important:"חשוב אבל לא דחוף",low:"לא קריטי"};
 const statusNames={scheduled:"צלצול מתוזמן",ringing:"מצלצל כעת",stopped:"הצלצול נעצר",cancelled:"התזכורת בוטלה",permission:"נדרשת הרשאה להפעלת צלצול",failed:"הצלצול לא תוזמן",missed:"מועד הצלצול חלף",none:"לא הוגדר צלצול"};
-function getCloud(){try{return native?.accountState?JSON.parse(native.accountState()):{scope:"guest",signedIn:false,version:"3.1",guestCount:0}}catch{return {scope:"guest",signedIn:false,version:"3.1",guestCount:0}}}
+function getCloud(){try{return native?.accountState?JSON.parse(native.accountState()):{scope:"guest",signedIn:false,version:"3.2",guestCount:0}}catch{return {scope:"guest",signedIn:false,version:"3.2",guestCount:0}}}
 let cloud=getCloud(),scope=cloud.scope||"guest",importPending=false;
 const scoped=(key,who=scope)=>who==="guest"?key:who+"."+key;
 const safe=(key,def,who=scope)=>{try{return JSON.parse(localStorage.getItem(scoped(key,who))||"null")??def}catch{return def}};
 const persist=(key,v)=>{try{localStorage.setItem(scoped(key),JSON.stringify(v))}catch{}};
 let theme=safe("minddrop.theme","system");let tasks=[],messages=safe("minddrop.chat",[]),pending=safe("minddrop.pending",null),mode=safe("minddrop.mode","auto"),current="chat",editId=null,completed=false,permissions={exact:false,notifications:false,fullScreen:false},toastTimer,deleteTarget=null;
-let aiState={status:"unavailable"},aiRequest=null,aiSequence=0;
+let aiState={status:"unavailable"},aiRequest=null,aiSequence=0,aiPreference=safe("minddrop.aiPreference","fast");
 function localState(){try{return native?.aiState?JSON.parse(native.aiState()):{status:"unavailable"}}catch{return {status:"unavailable"}}}
 function aiButton(){
  if(aiState.status==="downloading"){try{aiState=JSON.parse(native.aiCancelDownload());renderAi()}catch{tell("לא ניתן לבטל את ההורדה.")};return}
@@ -27,8 +27,8 @@ function renderAi(){
  $("aiSettingsState").textContent=active?"מוכן · עובד ללא אינטרנט":aiState.message||"הורדה חד-פעמית · כ-2.6GB";
  $("aiSettingsAction").textContent=active?"AI מקומי פעיל":down?"בטל הורדה":verify?"מאמת...":"הפעל AI מקומי";
  $("aiSettingsAction").disabled=active||verify||state==="unavailable";
- $("chatStatus").textContent=aiRequest?"כותבת...":active?(aiState.busy?"AI מקומי · מעבד ברקע":"AI מקומי · פרטי"):down?"מורידה AI · מצב בסיסי":"הראש שלך קצת יותר שקט";
- $("send").disabled=!!aiRequest;$("mic").disabled=!!aiRequest;
+ $("chatStatus").textContent=aiRequest?"MindDrop מקלידה…":active?(aiState.busy?"AI מקומי · מעבד ברקע":"AI מקומי · פרטי"):down?"מורידה AI · מצב בסיסי":"הראש שלך קצת יותר שקט";
+ $("send").disabled=!!aiRequest;$("mic").disabled=!!aiRequest;document.querySelectorAll("[data-ai-pref]").forEach(b=>{b.classList.toggle("selected",b.dataset.aiPref===aiPreference);b.setAttribute("aria-pressed",String(b.dataset.aiPref===aiPreference))})
 }
 function pollAi(){const before=aiState.status;aiState=localState();renderAi();if(before!=="ready"&&aiState.status==="ready")tell("הבינה המלאכותית המקומית מוכנה!")}
 function node(tag,cls,txt){const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n}
@@ -88,21 +88,36 @@ function plannedDate(e){if(e.task)return formatted(e.task.dueAt);const p=e.pendi
 function renderDraft(wrap){
  if(!pending)return;
  const s=MindConversation.migrate(pending);if(!s)return;
- const panel=node("section","draft-panel");panel.setAttribute("aria-label","סיכום טיוטה");panel.append(node("div","draft-label","טיוטה · עדיין לא נשמרה"),node("strong","draft-heading",s.items.length+" "+(s.items.length===1?"משימה":"משימות")+(s.expected!==null&&s.expected!==s.items.length?" מתוך "+s.expected:"")));
+ const panel=node("section","draft-panel");panel.setAttribute("aria-label","סיכום טיוטה");panel.dataset.phase=s.phase;panel.append(node("div","draft-label","טיוטה · עדיין לא נשמרה"),node("strong","draft-heading",s.items.length+" "+(s.items.length===1?"משימה":"משימות")+(s.expected!==null&&s.expected!==s.items.length?" מתוך "+s.expected:"")));
+ const list=node("div","draft-list");
  for(const [idx,e] of s.items.entries()){
   const t=e.task||e.pending||{},row=node("div","draft-row"),top=node("div","draft-top");
   top.append(node("span","draft-num",String(idx+1)),node("strong","",t.title||e.raw||"חסרה כותרת"),button("עריכה","draft-edit",()=>send("ערוך משימה "+(idx+1))));
   row.append(top,node("div","draft-time",plannedDate(e)));
+  const labels=node("div","draft-tags");labels.append(node("span","",e.meta?.category?cats[e.meta.category]?.name||"אחר":"קטגוריה?"),node("span","",e.meta?.priority?priorities[e.meta.priority]||"לא קריטי":"עדיפות?"));row.append(labels);
   if(t.details)row.append(node("p","draft-detail",t.details));else row.append(node("div","draft-missing","חסר פירוט"));
   if(e.tentative)row.append(node("div","draft-time","12:00 כברירת מחדל"));
   if(e.past)row.append(node("p","draft-missing","המועד המקורי כבר עבר: "+e.raw));
   else if(e.pending?.needsDate||e.pending?.needsTime)row.append(node("p","draft-missing","יש להשלים או לתקן את המועד"));
-  panel.append(row)
+  list.append(row)
  }
+ if(s.phase==="review")panel.append(list);else{const preview=node("details","draft-preview");preview.append(node("summary","","הצגת פרטי הטיוטה"),list);panel.append(preview)}
  const actions=node("div","draft-actions");
  if(s.phase==="review")actions.append(button(s.items.length===1?"אישור ושמירה":"אישור ושמירת "+s.items.length+" משימות","primary",()=>send("אישור ושמירה")));
  else if(s.phase==="count")actions.append(button("אשר מספר משימות","primary",()=>send("אשר מספר משימות")));
  else if(s.collecting)actions.append(button("סיימתי לשלוח","chip",()=>send("סיימתי")));
+ else if(s.phase==="classify"){
+  const i=MindConversation.metadataIndex(s),e=s.items[i];
+  if(e){const question=node("div","classify-question");question.append(node("strong","",e.task.title),node("small","",s.items.length>1?"משימה "+(i+1)+" מתוך "+s.items.length:"רק עוד כמה פרטים"));panel.append(question);
+   const all=s.items.length>1;
+   if(!e.meta?.category){const group=node("div","classify-group");group.append(node("span","classify-label","קטגוריה"));const choices=node("div","classify-choices");
+    for(const [key,c]of Object.entries(cats))choices.append(button(c.name,"classify-choice",()=>send(c.name)));
+    group.append(choices);if(all){const a=node("div","classify-all");a.append(node("label","","קטגוריה לכל המשימות"));const select=node("select","");select.setAttribute("aria-label","קטגוריה לכל המשימות");select.append(new Option("בחר קטגוריה",""));for(const [k,c]of Object.entries(cats))select.append(new Option(c.name,c.name));select.onchange=()=>{if(select.value)send("לכולן: "+select.value)};a.append(select);group.append(a)}panel.append(group);}
+   if(!e.meta?.priority){const group=node("div","classify-group");group.append(node("span","classify-label","עדיפות"));const choices=node("div","classify-choices");for(const [k,label]of Object.entries(priorities))choices.append(button(label,"classify-choice priority-"+k,()=>send(label)));group.append(choices);
+    if(all){const a=node("div","classify-all");a.append(node("label","","עדיפות לכל המשימות"));const select=node("select","");select.setAttribute("aria-label","עדיפות לכל המשימות");select.append(new Option("בחר עדיפות",""));for(const label of Object.values(priorities))select.append(new Option(label,label));select.onchange=()=>{if(select.value)send("לכולן: "+select.value)};a.append(select);group.append(a)}panel.append(group);}
+  }
+  actions.append(button(s.items.length>1?"תאלתר לכולן":"תאלתר","chip improvise",()=>send(s.items.length>1?"תאלתר לכולן":"תאלתר")));
+ }
  else if(s.phase==="clarify"){
   const active=s.items[MindConversation.firstIncomplete(s)],p=active?.pending;
   if(active?.question)panel.append(node("p","draft-question",active.question));
@@ -114,47 +129,60 @@ function renderDraft(wrap){
 }
 function inputDate(at){if(!at)return "";const d=new Date(at);return MindParser.dateKey(d)+"T"+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")}
 function addMessage(m){messages.push({...m,at:m.at||Date.now()});if(messages.length>120)messages=messages.slice(-120);persist("minddrop.chat",messages);renderChat(true)}
-function renderChat(force=false){const wrap=$("messages"),scroll=$("scroll"),nearBottom=scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<70,oldScroll=scroll.scrollTop;wrap.replaceChildren();let previousDay="";for(const m of messages){if(m.at){const d=new Date(m.at),key=MindParser.dateKey(d);if(key!==previousDay){previousDay=key;wrap.append(node("div","message-day",key===MindParser.dateKey(new Date())?"היום":d.toLocaleDateString("he-IL",{day:"numeric",month:"long",year:"numeric"})))}}const b=node("div","bubble "+(m.role==="user"?"user":"bot"));if(m.taskId){const t=tasks.find(x=>x.id===m.taskId);if(t){b.classList.add("task");const state=t.status==="done"?"בוצע":t.alarmState==="scheduled"?"התזכורת נקבעה":t.remind?statusNames[t.alarmState]||"הצלצול לא תוזמן":"המשימה נשמרה";b.append(node("div","status "+(t.remind&&["failed","permission","missed"].includes(t.alarmState)?"warn":""),state),node("span","task-title",t.title),node("div","time",formatted(t.dueAt)));if(m.tentative)b.append(node("div","time","בחרתי 12:00 כברירת מחדל"));b.append(detailBlock(t));const footer=node("div","task-card-footer");footer.append(node("span","category-tag",cats[t.category]?.name||"אחר"),completeButton(t,"chat-complete"),button("עריכה","chip",()=>edit(t.id)));b.append(footer);if(t.alarmState==="permission")b.append(button("הפעל הרשאות","chip",showSetup))}else continue}else b.append(node("div","message-text",m.text||""));if(m.at){const stamp=node("span","message-stamp",new Date(m.at).toLocaleTimeString("he-IL",{hour:"2-digit",minute:"2-digit",hour12:false}));b.append(stamp)}wrap.append(b)}
- if(aiRequest){const typing=node("div","bubble bot typing");typing.setAttribute("aria-label","MindDrop כותבת");typing.append(node("i"),node("i"),node("i"),node("span","","כותבת..."),button("מצב בסיסי","chip",()=>fallbackAi("ממשיכה במצב התזכורות הבסיסי.")));wrap.append(typing)}
- renderDraft(wrap);
+function renderChat(force=false){const wrap=$("messages"),scroll=$("scroll"),nearBottom=scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<70,oldScroll=scroll.scrollTop;wrap.replaceChildren();let previousDay="";for(const m of messages){if(m.at){const d=new Date(m.at),key=MindParser.dateKey(d);if(key!==previousDay){previousDay=key;wrap.append(node("div","message-day",key===MindParser.dateKey(new Date())?"היום":d.toLocaleDateString("he-IL",{day:"numeric",month:"long",year:"numeric"})))}}const b=node("div","bubble "+(m.role==="user"?"user":"bot"));if(m.taskId){const t=tasks.find(x=>x.id===m.taskId);if(t){b.classList.add("task");const state=t.status==="done"?"בוצע":t.alarmState==="scheduled"?"התזכורת נקבעה":t.remind?statusNames[t.alarmState]||"הצלצול לא תוזמן":"המשימה נשמרה";b.append(node("div","status "+(t.remind&&["failed","permission","missed"].includes(t.alarmState)?"warn":""),state),node("span","task-title",t.title),node("div","time",formatted(t.dueAt)));if(m.tentative)b.append(node("div","time","בחרתי 12:00 כברירת מחדל"));b.append(detailBlock(t));const footer=node("div","task-card-footer");footer.append(node("span","category-tag",cats[t.category]?.name||"אחר"),completeButton(t,"chat-complete"),button("עריכה","chip",()=>edit(t.id)));b.append(footer);if(t.alarmState==="permission")b.append(button("הפעל הרשאות","chip",showSetup))}else continue}else{b.classList.add("plain");b.append(node("span","message-text",m.text||""))}if(m.at){const stamp=node("span","message-stamp",new Date(m.at).toLocaleTimeString("he-IL",{hour:"2-digit",minute:"2-digit",hour12:false}));if(m.role==="user"){const sent=node("span","sent-mark","✓");sent.setAttribute("aria-label","נשלח");stamp.append(sent)}b.append(stamp)}wrap.append(b)}
+ if(aiRequest){const typing=node("div","bubble bot typing");typing.setAttribute("aria-label","MindDrop מקלידה");typing.append(node("i"),node("i"),node("i"),node("span","","מקלידה…"));if(aiRequest.model&&aiPreference==="deep")typing.append(button("מצב מהיר","chip",()=>fallbackAi("ממשיכה במצב מהיר.")));wrap.append(typing)}
+ else renderDraft(wrap);
  $("welcome").classList.toggle("hidden",messages.length>0); $("chatDay").classList.add("hidden");if(force||nearBottom)requestAnimationFrame(scrollBottom);else scroll.scrollTop=oldScroll;
 }
 function scrollBottom(){const scroll=$("scroll");if(scroll)scroll.scrollTop=scroll.scrollHeight}
 function resizeInput(){const el=$("input");el.style.height="auto";el.style.height=Math.min(el.scrollHeight,window.innerHeight<530?67:88)+"px";requestAnimationFrame(scrollBottom)}
-function send(text){text=(text||"").trim();if(!text)return;if(aiRequest){tell("רגע, אני עדיין מעבדת את ההודעה הקודמת.");return}addMessage({role:"user",text});
- const at=new Date();
+function finishRequest(req,run){
+ if(aiRequest!==req||req.scope!==scope||req.finishing)return;
+ req.finishing=true;clearTimeout(req.timer);
+ req.timer=setTimeout(()=>{if(aiRequest!==req||req.scope!==scope)return;aiRequest=null;pollAi();renderAi();try{run()}catch(e){addMessage({role:"bot",text:"לא הצלחתי לעבד את ההודעה. אפשר לנסות שוב."})}},Math.max(0,500-(performance.now()-req.started)));
+}
+function send(text){text=(text||"").trim();if(!text)return;if(aiRequest){tell("רגע, אני עדיין מעבדת את ההודעה הקודמת.");return}
+ const at=new Date(),req={id:String(Date.now())+"-"+(++aiSequence),scope,text,at,pending:pending?JSON.parse(JSON.stringify(pending)):null,started:performance.now(),model:false};
+ aiRequest=req;addMessage({role:"user",text});renderAi();
  try{
-  if(aiState.status==="ready"&&!aiState.busy&&native?.aiAsk&&MindAi.useModel(text,pending)){
-   const id=String(Date.now())+"-"+(++aiSequence);aiRequest={id,scope,text,at,pending:pending?JSON.parse(JSON.stringify(pending)):null};renderAi();renderChat(true);
-   aiRequest.timer=setTimeout(()=>fallbackAi("העיבוד המקומי מתארך. ממשיכה במצב הבסיסי."),120000);
-   native.aiAsk(id,MindAi.envelope(text,pending,messages,at),scope);
-   return;
+  const query=MindTaskQuery.recognize(text);
+  if(query){finishRequest(req,()=>processResult({kind:"query",pending:req.pending,query}));return}
+  req.basic=MindConversation.advance(text,at,req.pending);
+  if(aiState.status==="ready"&&!aiState.busy&&native?.aiAsk&&MindAi.routeModel(text,req.pending,req.basic,aiPreference)){
+   req.model=true;renderChat(true);req.timer=setTimeout(()=>fallbackAi(aiPreference==="deep"?"העיבוד מתארך. נעבור למצב מהיר.":"בוא נדייק רגע את הבקשה, כדי שלא תצטרך להמתין."),aiPreference==="deep"?120000:2200);
+   native.aiAsk(req.id,MindAi.envelope(text,req.pending,messages,at),scope);return;
   }
-  processResult(MindConversation.advance(text,at,pending));
- }catch(e){clearTimeout(aiRequest?.timer);aiRequest=null;renderAi();addMessage({role:"bot",text:"לא הצלחתי לעבד את ההודעה. אפשר לנסות שוב."})}
+  finishRequest(req,()=>processResult(req.basic));
+ }catch(e){finishRequest(req,()=>addMessage({role:"bot",text:"לא הצלחתי לעבד את ההודעה. אפשר לנסות שוב."}))}
 }
 function basicForRequest(req,message){
- addMessage({role:"bot",text:message});
- const fallback=MindConversation.advance(req.text,req.at,req.pending);
- if(fallback.kind==="commit")addMessage({role:"bot",text:"כדי לשמור, אשר במפורש את הטיוטה."});else processResult(fallback);
+ if(message)addMessage({role:"bot",text:message});
+ const fallback=req.basic||MindConversation.advance(req.text,req.at,req.pending);
+ if(fallback.kind==="commit")addMessage({role:"bot",text:"כדי לשמור, אשר במפורש את הטיוטה."});
+ else if(req.model&&fallback.pending&&!req.pending&&/(?:ואחר כך|ולאחר מכן|וגם|בנוסף|ול[א-ת]{3,})/.test(req.text))addMessage({role:"bot",text:"אם יש כאן כמה משימות, כתוב אותן בשורות נפרדות או ממוספרות. כך אוכל לתזמן כל אחת בלי לנחש."});
+ else processResult(fallback);
 }
-function fallbackAi(message){const req=aiRequest;if(!req)return;clearTimeout(req.timer);aiRequest=null;pollAi();renderAi();basicForRequest(req,message)}
+function fallbackAi(message){const req=aiRequest;if(!req)return;finishRequest(req,()=>basicForRequest(req,message))}
 window.localAiResult=(id,encoded)=>{
- const req=aiRequest;if(!req||req.id!==id||req.scope!==scope)return;
- clearTimeout(req.timer);aiRequest=null;pollAi();renderAi();
- try{
+ const req=aiRequest;if(!req||req.id!==id||req.scope!==scope||req.finishing)return;
+ finishRequest(req,()=>{try{
   const data=JSON.parse(encoded);if(data.error)throw Error(data.error);
   const r=MindAi.apply(data.text,req.text,req.pending,req.at);
   if(r.kind==="commit")throw Error("Model may not save");
   processResult(r);
- }catch(e){
-  basicForRequest(req,"ה-AI המקומי לא הצליח להשלים את ההבנה. אנסה את מנגנון התזכורות הבסיסי.");
- }
+ }catch(e){basicForRequest(req,"לא קיבלתי תשובה תקינה מהמודל. נמשיך במצב מהיר.")}});
 };
 function processResult(parsed){try{
  pending=parsed.pending??null;persist("minddrop.pending",pending);
+ if(parsed.kind==="query"){
+  if(getCloud().scope!==scope)throw Error("החשבון השתנה. שאל שוב.");
+  const live=native?JSON.parse(native.tasks()):safe("minddrop.preview",[]);
+  if(!Array.isArray(live)||getCloud().scope!==scope)throw Error("לא ניתן לקרוא את רשימת המשימות כרגע.");
+  addMessage({role:"bot",text:MindTaskQuery.answer(parsed.query,live,new Date())});return;
+ }
  if(parsed.kind==="reply"){addMessage({role:"bot",text:parsed.text});return}
  if(parsed.kind==="commit"){
+  if(parsed.items.some(e=>e.task.remind&&e.task.dueAt<=Date.now())){processResult(MindConversation.review(parsed.pending,new Date(),"אחד המועדים חלף לפני השמירה. "));return}
   const total=parsed.items.length;let saved=0,scheduled=0,withoutAlarm=0;const problems=[];
   // Save each authorized task separately. Persist progress so retrying cannot repeat earlier successes.
   for(const entry of parsed.items){
@@ -246,7 +274,7 @@ function renderOverview(){const open=tasks.filter(t=>t.status!=="done"),display=
 function groupLabel(t){if(!t.dueAt)return "ללא מועד מוגדר";const d=new Date(t.dueAt),n=new Date(),tom=new Date(n);tom.setDate(tom.getDate()+1);if(t.status!=="done"&&t.dueAt<n.getTime())return "באיחור";if(MindParser.dateKey(d)===MindParser.dateKey(n))return "היום";if(MindParser.dateKey(d)===MindParser.dateKey(tom))return "מחר";return d.toLocaleDateString("he-IL",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}
 function renderTimeline(){const attention=reviewable(false);$("timelineCleanup").replaceChildren();if(attention.length&&!completed){const c=button("", "cleanup-timeline",()=>cleanupStart(false,!!(cleanupSession&&MindCleanup.next(cleanupSession,tasks))));c.append(node("span","","✦  "+attention.length+" משימות מחכות להחלטה"),node("span","","ניקוי ראש  ›"));$("timelineCleanup").append(c)}const wrap=$("timelineBody");wrap.replaceChildren();const cat=$("filterCategory").value,pri=$("filterPriority").value;const filtered=tasks.filter(t=>(completed?t.status==="done":t.status!=="done")&&(cat==="all"||cat===t.category)&&(pri==="all"||pri===t.priority)).sort((a,b)=>(a.dueAt??Number.MAX_SAFE_INTEGER)-(b.dueAt??Number.MAX_SAFE_INTEGER)||b.createdAt-a.createdAt);if(!filtered.length){wrap.append(node("div","empty","אין כאן משימות כרגע. אפשר להוסיף משימה במסך השיחה."));return}
  const groups=new Map();for(const t of filtered){const key=groupLabel(t);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(t)}for(const [key,arr]of groups){wrap.append(node("h3","group-title",key));const g=node("div","task-group");for(const t of arr){const row=node("article","task-row "+(t.status==="done"?"done":""));const main=button("","task-main",()=>edit(t.id));main.append(node("strong","",t.title));const meta=node("div","meta");meta.append(node("span","",cats[t.category]?.name||"אחר"),node("span","",priorities[t.priority]||""));main.append(meta);if(t.remind||t.alarmState==="cancelled")main.append(node("div","alarm-state "+(["permission","failed","missed"].includes(t.alarmState)?"warn":""),statusNames[t.alarmState]||""));if(t.dueAt)meta.append(node("span","",new Date(t.dueAt).toLocaleTimeString("he-IL",{hour:"2-digit",minute:"2-digit",hour12:false})));row.append(node("div","stripe "+t.priority),main,completeButton(t));g.append(row)}wrap.append(g)}}
-function changeScreen(name){current=name;document.querySelectorAll(".screen").forEach(e=>e.classList.toggle("active",e.id===name));document.querySelectorAll("nav button").forEach(e=>{const selected=e.dataset.screen===(name==="cleanup"?"overview":name);e.classList.toggle("selected",selected);e.setAttribute("aria-current",selected?"page":"false")});if(name==="timeline")renderTimeline();if(name==="overview")renderOverview();if(name==="cleanup")renderCleanup();if(name==="chat")renderChat(true)}
+function changeScreen(name){current=name;document.body.dataset.screen=name;document.querySelectorAll(".screen").forEach(e=>e.classList.toggle("active",e.id===name));document.querySelectorAll("nav button").forEach(e=>{const selected=e.dataset.screen===(name==="cleanup"?"overview":name);e.classList.toggle("selected",selected);e.setAttribute("aria-current",selected?"page":"false")});if(name==="timeline")renderTimeline();if(name==="overview")renderOverview();if(name==="cleanup")renderCleanup();if(name==="chat")renderChat(true)}
 function edit(id){const t=tasks.find(t=>t.id===id);if(!t)return;editId=id;$("editTitle").value=t.title;$("editDetails").value=t.details||"";$("editCategory").value=t.category;$("editPriority").value=t.priority;$("editDue").value=inputDate(t.dueAt);$("editRemind").checked=!!t.remind;$("editInfo").textContent=t.remind?statusNames[t.alarmState]||"":"";$("retry").disabled=!t.remind||!t.dueAt||t.dueAt<=Date.now()||t.status==="done";$("markDone").querySelector("span").textContent=t.status==="done"?"פתח מחדש":"סמן כבוצע";$("editor").showModal()}
 function saveEditor(retry=false,complete=false){const old=tasks.find(x=>x.id===editId);if(!old)return;let due=$("editDue").value?new Date($("editDue").value).getTime():null;
  // datetime-local has minute precision. Preserve the original seconds if the user didn't change the displayed time.
@@ -267,7 +295,7 @@ function renderCloud(){
  $("importLocal").classList.toggle("hidden",!signed||!cloud.guestCount);
  $("signedOut").classList.toggle("hidden",signed);$("signedIn").classList.toggle("hidden",!signed);
  $("signedInEmail").textContent=cloud.email||"";$("syncDetail").textContent=cloud.syncStatus||"";
- $("installedVersion").textContent=cloud.version||"3.1";
+ $("installedVersion").textContent=cloud.version||"3.2";
  $("accountNotice").textContent=cloud.notice||"";$("cloudNotice").textContent=cloud.notice||"";
  $("loginButton").disabled=!!cloud.busy||!native?.accountLogin;$("signupButton").disabled=$("loginButton").disabled;
  $("logoutButton").disabled=!!cloud.busy;$("checkUpdates").disabled=!!cloud.busy||!native?.checkUpdates;
@@ -280,7 +308,7 @@ window.cloudChanged=()=>{
  if(prevScope!==scope){
   clearTimeout(aiRequest?.timer);aiRequest=null;renderAi();cleanupSession=null;clearUndo();$("actionFeedback").classList.add("hidden");
   for(const id of ["editor","deleteConfirm","accountDialog","setup","logoutDialog","importDialog","aiSetup","cleanupDate"])if($(id).open)$(id).close();
-  messages=safe("minddrop.chat",[]);pending=safe("minddrop.pending",null);theme=safe("minddrop.theme","system");mode=safe("minddrop.mode","auto");$("mode").value=mode;
+  messages=safe("minddrop.chat",[]);pending=safe("minddrop.pending",null);theme=safe("minddrop.theme","system");mode=safe("minddrop.mode","auto");aiPreference=safe("minddrop.aiPreference","fast");$("mode").value=mode;
   $("input").value="";resizeInput();applyTheme();changeScreen("chat");refresh();
   if(cloud.signedIn&&cloud.guestCount>0)showImport();
  }else if(old.syncing&&!cloud.syncing)refresh();
@@ -319,6 +347,7 @@ $("confirmImport").onclick=()=>{importPending=true;$("importDialog").close();nat
 $("logoutButton").onclick=()=>$("logoutDialog").showModal();$("cancelLogout").onclick=()=>$("logoutDialog").close();
 $("confirmLogout").onclick=()=>{$("logoutDialog").close();native?.accountLogout()};
 $("checkUpdates").onclick=()=>native?.checkUpdates();$("downloadUpdate").onclick=()=>native?.downloadUpdate();
+document.querySelectorAll("[data-ai-pref]").forEach(b=>b.onclick=()=>{aiPreference=b.dataset.aiPref;persist("minddrop.aiPreference",aiPreference);renderAi()});
 $("aiAction").onclick=aiButton;$("aiSettingsAction").onclick=aiButton;
 $("aiLater").onclick=()=>$("aiSetup").close();
 $("aiDownloadStart").onclick=()=>{try{aiState=JSON.parse(native.aiDownload());$("aiSetup").close();renderAi();if(aiState.status==="error")tell(aiState.message)}catch{tell("לא ניתן להתחיל את ההורדה.")}};

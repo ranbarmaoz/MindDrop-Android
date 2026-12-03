@@ -5,7 +5,7 @@
 <meta name="color-scheme" content="light dark"><meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self' file:; style-src 'self' file:; font-src 'self' file: data:; img-src 'self' data: file:; connect-src 'none'; object-src 'none'">
 <title>MindDrop</title><link rel="stylesheet" href="fonts/rubik.css"><link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body data-screen="chat">
 <header id="header">
   <div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 40 40"><defs><linearGradient id="dropGradient" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E3DFFF"/><stop offset="1" stop-color="#FFF"/></linearGradient></defs><path d="M20 5C16.8 11 10 16.9 10 23a10 10 0 1 0 20 0c0-6.1-6.8-12-10-18Z" fill="url(#dropGradient)"/><path d="M14.2 23.3a6.1 6.1 0 0 0 6 6.1" stroke="#8171EE" stroke-width="2" stroke-linecap="round" fill="none"/></svg></div>
   <div class="brand"><strong dir="ltr">minddrop</strong><small id="chatStatus">הראש שלך קצת יותר שקט</small></div>
@@ -24,9 +24,9 @@
     <div class="chat-day hidden" id="chatDay">השיחה שלך</div><div id="messages" role="log" aria-live="polite"></div>
   </div>
   <div class="compose-area"><form id="composer" class="composer">
-    <button id="mic" type="button" class="mic" aria-label="הכתבה בעברית"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6"/></svg></button>
-    <textarea id="input" rows="1" maxlength="12000" placeholder="מה עובר לך בראש?" aria-label="כתוב משימה או תזכורת"></textarea>
-    <button id="send" class="send" type="submit" aria-label="שלח"><svg viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>
+    <div class="compose-input"><button id="mic" type="button" class="mic" aria-label="הכתבה בעברית"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6"/></svg></button>
+    <textarea id="input" rows="1" maxlength="12000" placeholder="מה עובר לך בראש?" aria-label="כתוב משימה או תזכורת"></textarea></div>
+    <button id="send" class="send" type="submit" aria-label="שלח"><svg viewBox="0 0 24 24"><path d="m20.5 12-17 8 3.5-8-3.5-8 17 8ZM7 12h13.5"/></svg></button>
   </form></div>
 </section>
 <section id="overview" class="screen">
@@ -60,7 +60,7 @@
   <div class="settings-card"><span class="settings-kicker">המרחב האישי שלך</span><div class="settings-top"><div><h3 id="accountLabel">חשבון אישי</h3><p class="subtle" id="accountText">התחבר כדי לגבות את המשימות</p></div><span class="account-avatar" aria-hidden="true">◎</span></div><button class="secondary" id="openAccount">כניסה לחשבון</button><button class="secondary hidden" id="syncNow">סנכרן עכשיו</button><button class="secondary hidden" id="importLocal">העבר משימות מקומיות לחשבון</button></div>
   <h3 class="settings-title">מראה האפליקציה</h3><div class="theme-picker" role="group" aria-label="ערכת צבעים"><button data-theme="system">מערכת</button><button data-theme="light">בהיר</button><button data-theme="dark">כהה</button></div>
   <h3 class="settings-title">בינה מלאכותית מקומית</h3><div class="settings-card"><div class="settings-top"><div><h3>Gemma 4 E2B</h3><p class="subtle" id="aiSettingsState">הורדה חד-פעמית · כ-2.6GB</p></div><span class="account-avatar" aria-hidden="true">✦</span></div><button class="secondary" id="aiSettingsAction">הפעל AI מקומי</button><p class="subtle fine">מודל פתוח שרץ על המכשיר. הודעות השיחה אינן נשלחות לספק AI. בלי תשלום על הודעות.</p></div>
-  <h3 class="settings-title">עדכוני תוכנה</h3><div class="settings-card"><div class="settings-top"><div><h3>MindDrop <span id="installedVersion">3.1</span></h3><p class="subtle" id="updateInfo">בדוק אם קיימת גרסה חדשה.</p></div><span class="account-avatar" aria-hidden="true">↻</span></div><button class="secondary" id="checkUpdates">בדוק עדכונים</button><button class="primary hidden" id="downloadUpdate">הורד והתקן עדכון</button><p id="cloudNotice" class="subtle fine" role="status"></p></div>
+  <h3 class="settings-title">קצב השיחה</h3><div class="theme-picker ai-pref-picker" role="group" aria-label="קצב השיחה"><button type="button" data-ai-pref="fast">מהיר</button><button type="button" data-ai-pref="deep">AI מעמיק</button></div><p class="subtle fine">במצב מהיר, משימות רגילות ותשאול נענים ללא המתנה למודל. AI מורכב מוגבל לזמן קצר. במצב מעמיק המודל יכול לקחת יותר זמן.</p><h3 class="settings-title">עדכוני תוכנה</h3><div class="settings-card"><div class="settings-top"><div><h3>MindDrop <span id="installedVersion">3.2</span></h3><p class="subtle" id="updateInfo">בדוק אם קיימת גרסה חדשה.</p></div><span class="account-avatar" aria-hidden="true">↻</span></div><button class="secondary" id="checkUpdates">בדוק עדכונים</button><button class="primary hidden" id="downloadUpdate">הורד והתקן עדכון</button><p id="cloudNotice" class="subtle fine" role="status"></p></div>
   <h3 class="settings-title">צלצולים והרשאות</h3><p class="subtle">כדי שהטלפון יצלצל כשהמסך נעול, יש לאפשר תזמונים מדויקים והתראות.</p><div id="setupStatus"></div><button id="allow" class="primary">הפעל הרשאה הבאה</button><button id="tryAlarm" class="secondary">בדיקת צלצול בעוד 30 שניות</button><p class="subtle fine">לאחר קביעת הבדיקה, נעל את הטלפון. אין תלות ביומן או בשרת חיצוני.</p>
 </dialog>
 <dialog id="accountDialog" aria-labelledby="accountHeading"><div class="modal-head"><div><span class="eyebrow">המקום שלך</span><h2 id="accountHeading">החשבון האישי שלך</h2></div><button class="icon-button" type="button" id="closeAccount" aria-label="סגור"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
@@ -71,5 +71,5 @@
 <dialog id="aiSetup" aria-labelledby="aiSetupTitle"><div class="confirm-content"><div class="account-avatar big">✦</div><h2 id="aiSetupTitle">להפעיל AI מקומי?</h2><p class="subtle">הורדה חד-פעמית של כ-2.6GB דרך Wi-Fi. נדרשים כ-3.6GB פנויים. לאחר מכן המודל מבין שיחה ישירות בטלפון, ללא תשלום וללא צורך באינטרנט.</p><p class="subtle">הכנת המודל עשויה לקחת כמה דקות. בינתיים אפשר להמשיך לקבוע תזכורות במצב הבסיסי. המודל יכול לטעות, לכן נשמור רק אחרי אישורך.</p><div class="confirm-actions"><button class="action-button secondary-action" id="aiLater">לא עכשיו</button><button class="primary" id="aiDownloadStart">הורד ב-Wi-Fi</button></div></div></dialog>
 <div id="actionFeedback" class="action-feedback hidden" role="status" aria-live="polite"><span id="feedbackIcon" class="feedback-icon"></span><div><strong id="feedbackTitle"></strong><span id="feedbackDetail"></span></div><button type="button" id="undoFeedback" class="undo-feedback hidden">בטל פעולה</button></div>
 <div id="toast" role="status" class="toast hidden"></div>
-<script src="parser.js"></script><script src="conversation.js"></script><script src="local-ai.js"></script><script src="cleanup.js"></script><script src="app.js"></script>
+<script src="parser.js"></script><script src="conversation.js"></script><script src="task-query.js"></script><script src="local-ai.js"></script><script src="cleanup.js"></script><script src="app.js"></script>
 </body></html>

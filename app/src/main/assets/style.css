@@ -149,3 +149,52 @@ header{background:var(--surface);min-height:63px;padding-block:9px}
 .cleanup-celebrate{padding:28px 18px;background:linear-gradient(155deg,var(--accent-soft),var(--surface) 63%);border-radius:29px;border:1px solid var(--line);text-align:center;display:grid;gap:14px;justify-items:center}.cleanup-celebrate .cleanup-spark{width:72px;height:72px;border-radius:25px}.cleanup-celebrate .cleanup-spark svg{width:38px;height:38px}.cleanup-celebrate h2{font-size:27px;line-height:1.2;font-weight:800}.cleanup-celebrate p{color:var(--muted);font-size:13px;line-height:1.65}.cleanup-stats{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.cleanup-stat{display:grid;gap:6px;background:var(--surface);border-radius:16px;border:1px solid var(--line);padding:12px 5px;font-size:10.5px;color:var(--muted)}.cleanup-stat b{color:var(--ink);font-size:25px}.cleanup-date-presets{display:flex;gap:5px;flex-wrap:wrap}.cleanup-date-presets button{flex:1;min-width:80px}.action-feedback:has(.undo-feedback:not(.hidden)){gap:9px;padding:12px}.action-feedback>div{flex:1}.action-feedback .undo-feedback{pointer-events:auto}
 @media(max-width:350px){.cleanup-card{padding:17px}.cleanup-card h2{font-size:22px}.cleanup-hero h1{font-size:27px}.cleanup-entry{padding:14px}.cleanup-entry-copy strong{font-size:18px}.cleanup-entry-buttons .chip{padding:8px 9px}.cleanup-action{min-height:73px}}
 @media(prefers-reduced-motion:no-preference){.cleanup-card{animation:cleanup-in .22s ease-out}@keyframes cleanup-in{from{opacity:.45;transform:translateY(6px)}to{opacity:1;transform:none}}}
+
+/* 3.2 - distinct messenger design: a compact, immersive MindDrop conversation. */
+:root{--chat-paper:#EEEDF5;--chat-dot:#D2C9E83C;--user-message:#DAD3FA;--user-message-ink:#292340;--message-time:#6D6580}
+:root[data-theme="dark"]{--chat-paper:#101521;--chat-dot:#66578426;--user-message:#39335D;--user-message-ink:#F6F0FF;--message-time:#B8AFCD}
+body[data-screen="chat"] header{min-height:64px;padding:8px 13px;gap:11px;background:linear-gradient(112deg,#27203F,#4A3675);color:#fff;border-bottom:0;box-shadow:0 3px 14px #22193324;z-index:2}
+body[data-screen="chat"] .brand-mark{width:41px;height:41px;flex:0 0 41px;border-radius:15px;background:linear-gradient(145deg,#A99AFF,#7462DB);box-shadow:inset 0 1px 1px #ffffff66,0 3px 12px #1b143d35}
+body[data-screen="chat"] .brand strong{font-size:22px;letter-spacing:-1.25px;font-weight:740}
+body[data-screen="chat"] .brand small{display:flex;align-items:center;gap:5px;color:#DDD7F3;font-size:11px;font-weight:450}
+body[data-screen="chat"] .brand small::before{content:"";display:block;width:6px;height:6px;border-radius:50%;background:#A5E6C7;box-shadow:0 0 8px #A5E6C747;flex-shrink:0}
+body[data-screen="chat"] #settings{width:39px;height:39px;flex-basis:39px;border-radius:50%;border:1px solid #ffffff29;background:#ffffff12;color:#fff}
+body[data-screen="chat"] #settings svg{width:21px;height:21px}
+.chat-scroll{padding:10px 11px 16px;background-color:var(--chat-paper);background-image:radial-gradient(ellipse at 90% 0%,#A18BDB13,transparent 55%),radial-gradient(ellipse at 0% 100%,#7362BA0A,transparent 50%),radial-gradient(var(--chat-dot) .9px,transparent .9px);background-size:auto,auto,24px 24px}
+#messages{gap:5px}
+.bubble{font-size:14px;padding:8px 11px 6px;max-width:86%;border-radius:16px;line-height:1.52;box-shadow:0 1px 3px #17132B13}
+.bubble.user{border-radius:16px 16px 4px 16px;border:0;background:var(--user-message)}
+.bubble.bot{border-radius:16px 16px 16px 4px;border:1px solid var(--line)}
+.bubble.plain .message-text{display:inline;white-space:pre-wrap}
+.bubble.plain .message-stamp{display:inline-flex;vertical-align:baseline;margin:1px 9px 0 0;align-items:center;gap:3px;white-space:nowrap;font-size:10px;color:var(--message-time);direction:ltr}
+.message-stamp .sent-mark{font-size:12px;font-weight:850;color:var(--accent-ink);line-height:1}
+.message-day,.welcome-date{font-size:10px;padding:4px 10px;border:0;box-shadow:0 1px 3px #17132B0D;margin:7px auto}
+.bubble.bot.task{max-width:90%;width:min(90%,320px);padding:10px 11px 5px;border-inline-start:3px solid var(--accent-strong)}
+.bubble .status{font-size:10px;margin-bottom:4px}.bubble .task-title{font-size:14.5px}
+.bubble .time{font-size:11.5px;margin-top:4px}.task-details{margin-top:6px;padding:5px 8px;border-radius:9px}
+.task-card-footer{margin-top:6px;padding-top:6px;gap:5px}.bubble .chip,.chat-complete{min-height:34px}
+.welcome{margin:13px 0 0}.welcome-message{max-width:89%;border-radius:16px 16px 16px 4px;padding:11px 13px}
+.welcome .suggestions{gap:5px}.welcome .suggestions button{min-height:35px;font-size:11.5px}
+.compose-area{border-top:0;padding:7px 9px 9px;background:var(--chat-paper)}
+.composer{gap:7px;padding:0;border:0;background:none;box-shadow:none;align-items:flex-end;border-radius:0}
+.composer:focus-within{border:none}.compose-input{min-width:0;flex:1;display:flex;align-items:flex-end;gap:3px;background:var(--surface);padding:4px;border-radius:27px;border:1px solid var(--line);box-shadow:0 2px 7px #18112F12}
+.compose-input:focus-within{border-color:var(--accent)}
+.composer textarea{min-height:39px;flex:1;background:transparent;padding:9px 5px;line-height:1.4;font-size:14px}
+.composer .mic{min-width:38px;width:38px;height:38px;flex-basis:38px;background:transparent;color:var(--accent-ink)}
+.composer .send{min-width:48px;width:48px;height:48px;flex-basis:48px;background:linear-gradient(145deg,#856CF0,#4E38B8);color:#fff;box-shadow:0 3px 11px #5B45CF38}
+.composer .send svg{width:25px;height:25px;transform:rotate(180deg);stroke-width:1.9}
+.draft-panel{max-width:96%;width:fit-content;align-self:flex-start;padding:11px 12px;gap:9px;border-radius:17px 17px 17px 4px;border-inline-start:3px solid var(--accent-strong)}
+.draft-panel[data-phase="review"]{width:100%;max-width:100%}.draft-label{font-size:10px;padding:4px 8px}.draft-heading{font-size:15px}
+.draft-preview{border-radius:10px;padding:7px 9px;background:var(--surface-soft);color:var(--muted);font-size:11px}
+.draft-preview summary{cursor:pointer;padding:4px 0;min-height:27px;font-weight:650}
+.draft-list{display:grid;gap:7px}.draft-row{margin:0}.draft-tags{display:flex;gap:5px;flex-wrap:wrap}.draft-tags span{background:var(--surface);border:1px solid var(--line);padding:3px 7px;border-radius:12px;color:var(--muted);font-size:10px;font-weight:600}
+.classify-question{display:grid;gap:4px;padding:6px 0}.classify-question strong{font-size:14px}.classify-question small{font-size:11px;color:var(--muted)}
+.classify-group{display:grid;gap:6px}.classify-label{font-weight:800;color:var(--ink);font-size:12px}.classify-choices{display:flex;flex-wrap:wrap;gap:6px}
+.classify-choice{min-height:40px;border-radius:12px;background:var(--accent-soft);color:var(--accent-ink);padding:8px 12px;font-size:12px;font-weight:720;border:1px solid var(--line)}
+.classify-choice.priority-urgent{background:var(--danger-soft);color:var(--danger)}.classify-choice.priority-important{background:var(--amber);color:var(--amber-ink)}.classify-choice.priority-low{background:var(--mint);color:var(--mint-ink)}
+.classify-all{display:grid;gap:4px}.classify-all label{font-size:11px;font-weight:600;color:var(--muted)}.classify-all select{font-size:12px;min-height:38px;padding:6px 9px}
+.draft-actions .improvise{color:var(--accent-ink);background:var(--accent-soft);font-weight:750}
+.typing{min-height:35px;gap:5px;padding:8px 11px;align-items:center;white-space:nowrap}
+.ai-pref-picker{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ai-banner{min-height:44px;padding:5px 10px;gap:8px}.ai-banner button{min-height:34px}
+@media(max-height:530px){body[data-screen="chat"] header{min-height:49px;padding:4px 9px}.brand-mark{width:33px;height:33px;flex-basis:33px}body[data-screen="chat"] .brand-mark{width:33px;height:33px;flex-basis:33px;border-radius:11px}body[data-screen="chat"] .brand small{display:none}body[data-screen="chat"] #settings{width:35px;height:35px;flex-basis:35px}.compose-area{padding:3px 7px}.compose-input{padding:3px}.composer textarea{min-height:37px;max-height:65px}.composer .send{width:43px;height:43px;flex-basis:43px;min-width:43px}.composer .mic{width:35px;height:35px;flex-basis:35px;min-width:35px}.ai-banner{min-height:35px}.chat-scroll{padding-top:6px}}

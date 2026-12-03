@@ -18,10 +18,11 @@ test('a conversational reply cannot create reminders',()=>{
 });
 test('model proposes tasks with user schedule and actual details, never commits',()=>{
  const r=AI.apply(model(item('להתקשר','לדבר עם דני על הספר','מחר ב-10:00')),'תזכיר לי מחר ב-10:00 להתקשר, לדבר עם דני על הספר',null,now);
- assert.equal(r.kind,'reply');assert.equal(r.pending.phase,'review');
+ assert.equal(r.kind,'reply');assert.equal(r.pending.phase,'classify');
  assert.equal(r.pending.items[0].task.title,'להתקשר');assert.equal(r.pending.items[0].task.details,'לדבר עם דני על הספר');
  const d=new Date(r.pending.items[0].task.dueAt);assert.equal(d.getDate(),4);assert.equal(d.getHours(),10);
- assert.equal(C.advance('אישור ושמירה',now,r.pending).kind,'commit');
+ assert.equal(C.advance('אישור ושמירה',now,r.pending).kind,'reply');
+ const classified=C.advance('תאלתר',now,r.pending);assert.equal(C.advance('אישור ושמירה',now,classified.pending).kind,'commit');
 });
 test('model cannot invent missing date or hour',()=>{
  const r=AI.apply(model(item('לכתוב','לכתוב את הדוח','מחר ב-10:00')),'תזכירי לי לכתוב את הדוח',null,now);
@@ -49,5 +50,5 @@ test('model follow-up cannot approve a draft and ordinary replies preserve draft
  let r=C.advance('תזכיר לי מחר ב-10:00 לקרוא ספר',now);
  assert.equal(r.pending.phase,'clarify');
  r=AI.apply(asJSON({type:'reply',message:'כן, אפשר לדבר גם על משהו אחר.'}),'אפשר לדבר?',r.pending,now);assert.equal(r.pending.phase,'clarify');
- r=AI.apply(asJSON({type:'clarification',text:'פרק על מערכים'}),'פרק על מערכים',r.pending,now);assert.equal(r.pending.phase,'review');assert.equal(r.kind,'reply');
+ r=AI.apply(asJSON({type:'clarification',text:'פרק על מערכים'}),'פרק על מערכים',r.pending,now);assert.equal(r.pending.phase,'classify');assert.equal(r.kind,'reply');
 });
