@@ -56,7 +56,7 @@ $("mic").onclick=()=>{if(native)native.dictate();else tell("הכתבה זמינ�
 $("input").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();$("composer").requestSubmit()}});
 $("input").addEventListener("input",resizeInput);
 $("input").addEventListener("focus",()=>requestAnimationFrame(scrollBottom));
-function updateViewport(){const v=window.visualViewport;const h=v&&v.scale<1.1?Math.min(window.innerHeight,v.height):window.innerHeight;document.documentElement.style.setProperty("--viewport",Math.round(h)+"px");resizeInput();scrollBottom()}
+function updateViewport(){requestAnimationFrame(()=>{window.scrollTo(0,0);resizeInput();scrollBottom()})}
 window.addEventListener("resize",updateViewport);window.visualViewport?.addEventListener("resize",updateViewport);updateViewport();
 document.querySelectorAll("button[data-theme]").forEach(b=>b.onclick=()=>{theme=b.dataset.theme;persist("minddrop.theme",theme);applyTheme()});
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change",applyTheme);

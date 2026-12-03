@@ -2,8 +2,8 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
-<meta name="color-scheme" content="light dark"><meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self' file:; style-src 'self' file:; img-src 'self' data: file:; connect-src 'none'; object-src 'none'">
-<title>MindDrop</title><link rel="stylesheet" href="style.css">
+<meta name="color-scheme" content="light dark"><meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self' file:; style-src 'self' file:; font-src 'self' file: data:; img-src 'self' data: file:; connect-src 'none'; object-src 'none'">
+<title>MindDrop</title><link rel="stylesheet" href="fonts/rubik.css"><link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header id="header">
@@ -43,11 +43,11 @@
 <button data-screen="overview"><span class="nav-icon"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></span><span>ממעוף הציפור</span></button>
 <button data-screen="timeline"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M7 3v18M11 5h9M11 12h6M11 19h9"/><circle cx="7" cy="5" r="2" fill="var(--surface)"/><circle cx="7" cy="12" r="2" fill="var(--surface)"/><circle cx="7" cy="19" r="2" fill="var(--surface)"/></svg></span><span>ציר הזמן</span></button>
 </nav>
-<dialog id="editor"><form id="editorForm"><div class="modal-head"><div><span class="eyebrow">הפרטים הקטנים</span><h2 id="editorHeading">עריכת משימה</h2></div><button type="button" class="icon-button" id="closeEditor" aria-label="סגור"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+<dialog id="editor"><form id="editorForm"><div class="modal-head"><div><span class="eyebrow">הפרטים הקטנים</span><h2 id="editorHeading">עריכת משימה</h2></div><button type="button" class="icon-button" id="closeEditor" aria-label="סגור"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div class="modal-fields">
   <label>משימה<input id="editTitle" maxlength="1000" required></label>
   <div class="editor-grid"><label>קטגוריה<select id="editCategory"></select></label><label>עדיפות<select id="editPriority"></select></label></div>
-  <label>מועד<input id="editDue" type="datetime-local" dir="ltr"></label><label class="inline"><span>צלצול במועד שנבחר</span><input type="checkbox" id="editRemind"></label><p id="editInfo" class="subtle"></p>
-  <button class="primary" type="submit">שמירת שינויים</button><div class="editor-actions"><button type="button" class="ghost" id="retry">תזמון מחדש</button><button type="button" class="ghost" id="markDone">בוצע</button><button type="button" class="danger" id="delete">מחיקה</button></div>
+  <label>מועד<input id="editDue" type="datetime-local" dir="ltr"></label><label class="inline"><span>צלצול במועד שנבחר</span><input type="checkbox" id="editRemind"></label><p id="editInfo" class="subtle"></p></div>
+  <div class="modal-footer"><button class="primary" type="submit">שמירת שינויים</button><div class="editor-actions"><button type="button" class="ghost" id="retry">תזמון מחדש</button><button type="button" class="ghost" id="markDone">בוצע</button><button type="button" class="danger" id="delete">מחיקה</button></div></div>
 </form></dialog>
 <dialog id="setup"><div class="modal-head"><div><span class="eyebrow">התאמה אישית</span><h2>הגדרות</h2></div><button class="icon-button" id="closeSetup" aria-label="סגור"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
   <h3 class="settings-title">מראה האפליקציה</h3><div class="theme-picker" role="group" aria-label="ערכת צבעים"><button data-theme="system">מערכת</button><button data-theme="light">בהיר</button><button data-theme="dark">כהה</button></div>
