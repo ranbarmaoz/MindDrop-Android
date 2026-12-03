@@ -10,7 +10,7 @@ const scoped=(key,who=scope)=>who==="guest"?key:who+"."+key;
 const safe=(key,def,who=scope)=>{try{return JSON.parse(localStorage.getItem(scoped(key,who))||"null")??def}catch{return def}};
 const persist=(key,v)=>{try{localStorage.setItem(scoped(key),JSON.stringify(v))}catch{}};
 let theme=safe("minddrop.theme","system");let tasks=[],messages=safe("minddrop.chat",[]),pending=safe("minddrop.pending",null),mode=safe("minddrop.mode","auto"),current="chat",editId=null,completed=false,permissions={exact:false,notifications:false,fullScreen:false},toastTimer,deleteTarget=null;
-let aiState={status:"unavailable"},aiRequest=null,aiSequence=0,aiPreference=safe("minddrop.aiPreference","fast");
+let aiState={status:"unavailable"},aiRequest=null,aiSequence=0,aiPreference=safe("minddrop.aiPreference","fast"),aiEnabled=safe("minddrop.aiEnabled",true)!==false;
 function localState(){try{return native?.aiState?JSON.parse(native.aiState()):{status:"unavailable"}}catch{return {status:"unavailable"}}}
 function aiButton(){
  if(aiState.status==="downloading"){try{aiState=JSON.parse(native.aiCancelDownload());renderAi()}catch{tell("לא ניתן לבטל את ההורדה.")};return}
@@ -18,16 +18,17 @@ function aiButton(){
  if(!$("aiSetup").open)$("aiSetup").showModal();
 }
 function renderAi(){
- const state=aiState.status||"unavailable",active=state==="ready",down=state==="downloading",verify=state==="verifying",visible=state!=="unavailable"&&!active;
+ const state=aiState.status||"unavailable",active=state==="ready",down=state==="downloading",verify=state==="verifying",visible=aiEnabled&&state!=="unavailable"&&!active;
  $("aiBanner").classList.toggle("hidden",!visible);$("aiProgress").classList.toggle("hidden",!down&&!verify);
  $("aiProgress").value=aiState.percent||0;
  $("aiBannerTitle").textContent=down?"התקנת AI מקומי":verify?"בדיקת תקינות המודל":"שדרוג לשיחה חכמה";
  $("aiBannerDetail").textContent=down?(aiState.message||"מוריד מודל")+" · "+(aiState.percent||0)+"%":verify?"בינתיים אפשר להמשיך בשיחה":aiState.message||"הורדה חד-פעמית · כ-2.6GB";
  $("aiAction").textContent=down?"ביטול":verify?"מאמת...":"הפעל";$("aiAction").disabled=verify;
- $("aiSettingsState").textContent=active?"מוכן · עובד ללא אינטרנט":aiState.message||"הורדה חד-פעמית · כ-2.6GB";
- $("aiSettingsAction").textContent=active?"AI מקומי פעיל":down?"בטל הורדה":verify?"מאמת...":"הפעל AI מקומי";
+ $("aiSettingsState").textContent=!aiEnabled?"כבוי · מצב מיידי":active?"מוכן · עובד ללא אינטרנט":aiState.message||"הורדה חד-פעמית · כ-2.6GB";
+ $("aiSettingsAction").textContent=active?(aiEnabled?"AI מקומי מוכן":"AI מקומי מותקן"):down?"בטל הורדה":verify?"מאמת...":"הפעל AI מקומי";
  $("aiSettingsAction").disabled=active||verify||state==="unavailable";
- $("chatStatus").textContent=aiRequest?"MindDrop מקלידה…":active?(aiState.busy?"AI מקומי · מעבד ברקע":"AI מקומי · פרטי"):down?"מורידה AI · מצב בסיסי":"הראש שלך קצת יותר שקט";
+ $("aiToggle").setAttribute("aria-checked",String(aiEnabled));$("aiToggle").title=aiEnabled?"כבה AI ועבור למצב מיידי":"הפעל AI";
+ $("chatStatus").textContent=!aiEnabled?"מצב מיידי · ללא AI":aiRequest?"MindDrop מקלידה…":active?(aiState.busy?"AI מקומי · מעבד ברקע":"AI מקומי · פרטי"):down?"מורידה AI · מצב בסיסי":"הראש שלך קצת יותר שקט";
  $("send").disabled=!!aiRequest;$("mic").disabled=!!aiRequest;document.querySelectorAll("[data-ai-pref]").forEach(b=>{b.classList.toggle("selected",b.dataset.aiPref===aiPreference);b.setAttribute("aria-pressed",String(b.dataset.aiPref===aiPreference))})
 }
 function pollAi(){const before=aiState.status;aiState=localState();renderAi();if(before!=="ready"&&aiState.status==="ready")tell("הבינה המלאכותית המקומית מוכנה!")}
@@ -139,16 +140,16 @@ function resizeInput(){const el=$("input");el.style.height="auto";el.style.heigh
 function finishRequest(req,run){
  if(aiRequest!==req||req.scope!==scope||req.finishing)return;
  req.finishing=true;clearTimeout(req.timer);
- req.timer=setTimeout(()=>{if(aiRequest!==req||req.scope!==scope)return;aiRequest=null;pollAi();renderAi();try{run()}catch(e){addMessage({role:"bot",text:"לא הצלחתי לעבד את ההודעה. אפשר לנסות שוב."})}},Math.max(0,500-(performance.now()-req.started)));
+ req.timer=setTimeout(()=>{if(aiRequest!==req||req.scope!==scope)return;aiRequest=null;pollAi();renderAi();try{run()}catch(e){addMessage({role:"bot",text:"לא הצלחתי לעבד את ההודעה. אפשר לנסות שוב."})}},Math.max(0,req.minDelay-(performance.now()-req.started)));
 }
 function send(text){text=(text||"").trim();if(!text)return;if(aiRequest){tell("רגע, אני עדיין מעבדת את ההודעה הקודמת.");return}
- const at=new Date(),req={id:String(Date.now())+"-"+(++aiSequence),scope,text,at,pending:pending?JSON.parse(JSON.stringify(pending)):null,started:performance.now(),model:false};
+ const at=new Date(),req={id:String(Date.now())+"-"+(++aiSequence),scope,text,at,pending:pending?JSON.parse(JSON.stringify(pending)):null,started:performance.now(),minDelay:aiEnabled?500:0,model:false};
  aiRequest=req;addMessage({role:"user",text});renderAi();
  try{
   const query=MindTaskQuery.recognize(text);
   if(query){finishRequest(req,()=>processResult({kind:"query",pending:req.pending,query}));return}
   req.basic=MindConversation.advance(text,at,req.pending);
-  if(aiState.status==="ready"&&!aiState.busy&&native?.aiAsk&&MindAi.routeModel(text,req.pending,req.basic,aiPreference)){
+  if(aiEnabled&&aiState.status==="ready"&&!aiState.busy&&native?.aiAsk&&MindAi.routeModel(text,req.pending,req.basic,aiPreference)){
    req.model=true;renderChat(true);req.timer=setTimeout(()=>fallbackAi(aiPreference==="deep"?"העיבוד מתארך. נעבור למצב מהיר.":"בוא נדייק רגע את הבקשה, כדי שלא תצטרך להמתין."),aiPreference==="deep"?120000:2200);
    native.aiAsk(req.id,MindAi.envelope(text,req.pending,messages,at),scope);return;
   }
@@ -308,7 +309,7 @@ window.cloudChanged=()=>{
  if(prevScope!==scope){
   clearTimeout(aiRequest?.timer);aiRequest=null;renderAi();cleanupSession=null;clearUndo();$("actionFeedback").classList.add("hidden");
   for(const id of ["editor","deleteConfirm","accountDialog","setup","logoutDialog","importDialog","aiSetup","cleanupDate"])if($(id).open)$(id).close();
-  messages=safe("minddrop.chat",[]);pending=safe("minddrop.pending",null);theme=safe("minddrop.theme","system");mode=safe("minddrop.mode","auto");aiPreference=safe("minddrop.aiPreference","fast");$("mode").value=mode;
+  messages=safe("minddrop.chat",[]);pending=safe("minddrop.pending",null);theme=safe("minddrop.theme","system");mode=safe("minddrop.mode","auto");aiPreference=safe("minddrop.aiPreference","fast");aiEnabled=safe("minddrop.aiEnabled",true)!==false;renderAi();$("mode").value=mode;
   $("input").value="";resizeInput();applyTheme();changeScreen("chat");refresh();
   if(cloud.signedIn&&cloud.guestCount>0)showImport();
  }else if(old.syncing&&!cloud.syncing)refresh();
@@ -348,6 +349,11 @@ $("logoutButton").onclick=()=>$("logoutDialog").showModal();$("cancelLogout").on
 $("confirmLogout").onclick=()=>{$("logoutDialog").close();native?.accountLogout()};
 $("checkUpdates").onclick=()=>native?.checkUpdates();$("downloadUpdate").onclick=()=>native?.downloadUpdate();
 document.querySelectorAll("[data-ai-pref]").forEach(b=>b.onclick=()=>{aiPreference=b.dataset.aiPref;persist("minddrop.aiPreference",aiPreference);renderAi()});
+$("aiToggle").onclick=()=>{
+ aiEnabled=!aiEnabled;persist("minddrop.aiEnabled",aiEnabled);
+ if(!aiEnabled&&aiRequest?.model&&!aiRequest.finishing){aiRequest.minDelay=0;fallbackAi("עברתי למצב מיידי, בלי מודל AI.")}
+ renderAi();tell(aiEnabled?"AI פעיל":"מצב מיידי - ללא AI");
+};
 $("aiAction").onclick=aiButton;$("aiSettingsAction").onclick=aiButton;
 $("aiLater").onclick=()=>$("aiSetup").close();
 $("aiDownloadStart").onclick=()=>{try{aiState=JSON.parse(native.aiDownload());$("aiSetup").close();renderAi();if(aiState.status==="error")tell(aiState.message)}catch{tell("לא ניתן להתחיל את ההורדה.")}};

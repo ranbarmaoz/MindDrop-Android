@@ -198,3 +198,16 @@ body[data-screen="chat"] #settings svg{width:21px;height:21px}
 .ai-pref-picker{grid-template-columns:repeat(2,minmax(0,1fr))}
 .ai-banner{min-height:44px;padding:5px 10px;gap:8px}.ai-banner button{min-height:34px}
 @media(max-height:530px){body[data-screen="chat"] header{min-height:49px;padding:4px 9px}.brand-mark{width:33px;height:33px;flex-basis:33px}body[data-screen="chat"] .brand-mark{width:33px;height:33px;flex-basis:33px;border-radius:11px}body[data-screen="chat"] .brand small{display:none}body[data-screen="chat"] #settings{width:35px;height:35px;flex-basis:35px}.compose-area{padding:3px 7px}.compose-input{padding:3px}.composer textarea{min-height:37px;max-height:65px}.composer .send{width:43px;height:43px;flex-basis:43px;min-width:43px}.composer .mic{width:35px;height:35px;flex-basis:35px;min-width:35px}.ai-banner{min-height:35px}.chat-scroll{padding-top:6px}}
+
+/* A one-tap, honest model on/off switch that remains available while typing. */
+.ai-toggle{display:none}
+body[data-screen="chat"] .ai-toggle{display:flex;align-items:center;justify-content:center;gap:6px;min-height:40px;min-width:69px;padding:7px 8px;flex-shrink:0;border:1px solid #ffffff2c;background:#ffffff13;border-radius:15px;color:#fff;font-size:12px;font-weight:780;line-height:1}
+.ai-toggle-track{position:relative;display:block;direction:ltr;width:30px;height:18px;border-radius:12px;background:#ffffff26;box-shadow:inset 0 0 0 1px #ffffff29}
+.ai-toggle-track i{position:absolute;left:3px;top:3px;width:12px;height:12px;border-radius:50%;background:#fff;transition:transform .16s ease}
+.ai-toggle[aria-checked="true"] .ai-toggle-track{background:#94E6C3;box-shadow:none}
+.ai-toggle[aria-checked="true"] .ai-toggle-track i{transform:translateX(12px);background:#284B43}
+body[data-screen="chat"] header:has(.ai-toggle[aria-checked="false"]) .brand small::before{background:#D9D3E8;box-shadow:none}
+body[data-screen="chat"] .brand small{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:350px){body[data-screen="chat"] header{gap:7px;padding-inline:9px}body[data-screen="chat"] .brand strong{font-size:19px}body[data-screen="chat"] .brand small{font-size:10px}body[data-screen="chat"] .ai-toggle{min-width:62px;gap:4px;padding-inline:5px}body[data-screen="chat"] .brand-mark{width:37px;height:37px;flex-basis:37px}}
+@media(max-height:530px){body[data-screen="chat"] .ai-toggle{min-height:39px}}
+@media(prefers-reduced-motion:reduce){.ai-toggle-track i{transition:none}}

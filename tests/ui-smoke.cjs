@@ -134,7 +134,13 @@ assert.equal(await aiPage.locator('.bubble.bot.task').count(),1);
 await aiSend('כמה משימות יש לנו בקנה?');await idle(aiPage);assert.match(await aiPage.locator('.bubble.bot').last().textContent(),/1 משימות פתוחות/);assert.equal(await aiPage.evaluate(()=>window.aiInputs.length),2);
 await aiSend('כמה מטרות לעבודה יש לי?');await idle(aiPage);assert.match(await aiPage.locator('.bubble.bot').last().textContent(),/0 משימות פתוחות/);
 await aiPage.locator('#settings').click();await aiPage.locator('[data-ai-pref="fast"]').click();await aiPage.locator('#closeSetup').click();
-const startSlow=Date.now();await aiSend('איך מתמודדים עם מודל איטי?');await idle(aiPage);assert.ok(Date.now()-startSlow<5000);assert.ok(Date.now()-startSlow>=1900);assert.deepEqual(aiErrors,[]);
+await aiPage.locator('#aiToggle').click();assert.equal(await aiPage.locator('#aiToggle').getAttribute('aria-checked'),'false');
+const noAI=await aiPage.evaluate(()=>window.aiInputs.length),offStart=Date.now();await aiSend('איך מתמודדים עם מודל איטי?');await idle(aiPage);assert.equal(await aiPage.evaluate(()=>window.aiInputs.length),noAI);assert.ok(Date.now()-offStart<1500);
+assert.match(await aiPage.locator('#chatStatus').textContent(),/ללא AI/);
+await aiSend('כמה משימות יש לנו בקנה?');await idle(aiPage);assert.match(await aiPage.locator('.bubble.bot').last().textContent(),/1 משימות פתוחות/);
+if(shot)await aiPage.screenshot({path:path.join(shot,'minddrop-ai-off.png')});
+await aiPage.locator('#aiToggle').click();assert.equal(await aiPage.locator('#aiToggle').getAttribute('aria-checked'),'true');
+const startSlow=Date.now();await aiSend('איך מתמודדים עם מודל איטי?');await idle(aiPage);assert.ok(Date.now()-startSlow<5000);assert.ok(Date.now()-startSlow>=1900);await aiSend('איך מתמודדים עם מודל איטי?');await aiPage.waitForSelector('.typing');await aiPage.locator('#aiToggle').click();await idle(aiPage);assert.equal(await aiPage.locator('#aiToggle').getAttribute('aria-checked'),'false');await aiPage.reload();await aiPage.waitForFunction(()=>document.querySelector('#aiToggle').getAttribute('aria-checked')==='false');assert.deepEqual(aiErrors,[]);
 const accountPage=await browser.newPage({viewport:{width:393,height:785},deviceScaleFactor:1,isMobile:true,hasTouch:true,reducedMotion:"reduce"});
 const accountErrors=[];accountPage.on('pageerror',err=>accountErrors.push(err.message));
 await accountPage.addInitScript(()=>{
