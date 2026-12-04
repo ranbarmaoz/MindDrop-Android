@@ -38,5 +38,14 @@ final class AlarmDelay {
   }
   long result=at.getTimeInMillis();if(result<=now)throw new IllegalArgumentException("Not future");return result;
  }
+ // Exact date/time is deliberately parsed strictly, not rolled to another date.
+ static long absolute(long now,String day,String time){
+  String input=day.trim()+" "+time.trim();
+  if(!input.matches("[0-9]{2}\\.[0-9]{2}\\.[0-9]{4} [0-9]{2}:[0-9]{2}"))throw new IllegalArgumentException("Invalid date/time format");
+  java.text.SimpleDateFormat fmt=new java.text.SimpleDateFormat("dd.MM.yyyy HH:mm",java.util.Locale.US);fmt.setLenient(false);
+  java.text.ParsePosition pos=new java.text.ParsePosition(0);java.util.Date date=fmt.parse(input,pos);
+  if(date==null||pos.getIndex()!=input.length()||date.getTime()<=now)throw new IllegalArgumentException("Not a future date");
+  return date.getTime();
+ }
  private AlarmDelay(){}
 }

@@ -9,7 +9,7 @@ let categoryKey="",categoryDelete=null,moveTarget=null,doneTarget=null;
 
 const priorities={urgent:"דחוף וחשוב",important:"חשוב אבל לא דחוף",low:"לא קריטי"};
 const statusNames={muted:"מושתק במצב שקט",scheduled:"צלצול מתוזמן",ringing:"מצלצל כעת",stopped:"הצלצול נעצר",cancelled:"התזכורת בוטלה",permission:"נדרשת הרשאה להפעלת צלצול",failed:"הצלצול לא תוזמן",missed:"מועד הצלצול חלף",none:"לא הוגדר צלצול"};
-function getCloud(){try{return native?.accountState?JSON.parse(native.accountState()):{scope:"guest",signedIn:false,version:"3.7",guestCount:0}}catch{return {scope:"guest",signedIn:false,version:"3.7",guestCount:0}}}
+function getCloud(){try{return native?.accountState?JSON.parse(native.accountState()):{scope:"guest",signedIn:false,version:"3.7.1",guestCount:0}}catch{return {scope:"guest",signedIn:false,version:"3.7.1",guestCount:0}}}
 let cloud=getCloud(),scope=cloud.scope||"guest",importPending=false;
 const scoped=(key,who=scope)=>who==="guest"?key:who+"."+key;
 const safe=(key,def,who=scope)=>{try{return JSON.parse(localStorage.getItem(scoped(key,who))||"null")??def}catch{return def}};
@@ -378,7 +378,7 @@ function renderAlarmDiagnostics(){
  const list=$("alarmDiagnosticEvents");list.replaceChildren();
  if(!native?.alarmDiagnostics){list.append(node("p","subtle fine","אבחון זמין בגרסה המעודכנת באנדרואיד."));return}
  try{
-  const events=JSON.parse(native.alarmDiagnostics()),labels={scheduled:"תוזמן",received:"Android הפעיל את הצלצול",recovered:"ניסיון שחזור",sound_started:"הצליל התחיל",overlay_shown:"חלון צף נוסף למסך",in_app_card_shown:"כרטיס בתוך האפליקציה הוצג",alarm_screen_shown:"מסך צלצול הוצג",alarm_screen_failed:"פתיחת מסך צלצול נכשלה",audio_silenced:"מנגנון בטיחות / השתקה עצר את הצליל",overlay_unavailable:"חלון צף לא זמין",sound_failed:"הצליל נכשל",service_failed:"הפעלת רקע נכשלה",fallback_notification:"נשלחה התראת גיבוי",notification_failed:"התראת גיבוי נכשלה",retry_failed:"תזמון גיבוי נכשל",schedule_failed:"תזמון נכשל",permission:"הרשאה חסרה",snoozed:"נדחה",snooze_failed:"הדחייה נכשלה",done:"בוצע",cancel:"בוטל"};
+  const events=JSON.parse(native.alarmDiagnostics()),labels={scheduled:"תוזמן",received:"Android הפעיל את הצלצול",recovered:"ניסיון שחזור",sound_started:"הצליל התחיל",overlay_shown:"חלון צף נוסף למסך",in_app_card_shown:"כרטיס בתוך האפליקציה הוצג",alarm_screen_shown:"מסך צלצול הוצג",alarm_screen_failed:"פתיחת מסך צלצול נכשלה",delay_editor_opened:"מסך דחייה מותאמת נפתח",delay_editor_failed:"מסך דחייה מותאמת לא נפתח",delay_submit_failed:"הדחייה לא נשמרה",alarm_control_failed:"פעולת התראה נכשלה",audio_silenced:"מנגנון בטיחות / השתקה עצר את הצליל",overlay_unavailable:"חלון צף לא זמין",sound_failed:"הצליל נכשל",service_failed:"הפעלת רקע נכשלה",fallback_notification:"נשלחה התראת גיבוי",notification_failed:"התראת גיבוי נכשלה",retry_failed:"תזמון גיבוי נכשל",schedule_failed:"תזמון נכשל",permission:"הרשאה חסרה",snoozed:"נדחה",snooze_failed:"הדחייה נכשלה",done:"בוצע",cancel:"בוטל"};
   if(!events.length)list.append(node("p","subtle fine","עדיין אין אירועים. נסה את בדיקת הצלצול."));
   for(const e of events.slice(0,15)){const r=node("div","alarm-event");r.append(node("strong","",labels[e.event]||e.event),node("span","",new Date(e.at).toLocaleString("he-IL",{day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit"})));if(e.due&&["received","recovered","sound_started"].includes(e.event))r.append(node("small","", "איחור: "+Math.max(0,Math.round((e.at-e.due)/1000))+" שניות"));if(e.error)r.append(node("small","",e.error));list.append(r)}
  }catch{list.append(node("p","subtle fine","לא ניתן לקרוא את יומן האבחון."))}
@@ -463,7 +463,7 @@ function renderCloud(){
  $("importLocal").classList.toggle("hidden",!signed||!cloud.guestCount);
  $("signedOut").classList.toggle("hidden",signed);$("signedIn").classList.toggle("hidden",!signed);
  $("signedInEmail").textContent=cloud.email||"";$("syncDetail").textContent=cloud.syncStatus||"";
- $("installedVersion").textContent=cloud.version||"3.7";
+ $("installedVersion").textContent=cloud.version||"3.7.1";
  $("accountNotice").textContent=cloud.notice||"";$("cloudNotice").textContent=cloud.notice||"";
  $("loginButton").disabled=!!cloud.busy||!native?.accountLogin;$("signupButton").disabled=$("loginButton").disabled;
  $("logoutButton").disabled=!!cloud.busy;$("checkUpdates").disabled=!!cloud.busy||!native?.checkUpdates;

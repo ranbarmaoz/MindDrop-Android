@@ -51,6 +51,9 @@ public final class AlarmPolicyTest {
   date.setTimeInMillis(AlarmDelay.relative(base,1,5));check(date.get(java.util.Calendar.YEAR)==2027&&date.get(java.util.Calendar.MONTH)==java.util.Calendar.JANUARY&&date.get(java.util.Calendar.DAY_OF_MONTH)==31,"custom year");
   date.setTimeInMillis(AlarmDelay.relative(base,2,3));check(date.get(java.util.Calendar.MONTH)==java.util.Calendar.FEBRUARY&&date.get(java.util.Calendar.DAY_OF_MONTH)==14,"custom weeks");
   for(int n:new int[]{0,-1,10000}){boolean rejected=false;try{AlarmDelay.relative(base,n,1);}catch(IllegalArgumentException e){rejected=true;}check(rejected,"invalid custom delay rejected");}
+  date.clear();date.set(2027,java.util.Calendar.JANUARY,31,15,45,0);
+  check(AlarmDelay.absolute(base,"31.01.2027","15:45")==date.getTimeInMillis(),"exact future date");
+  for(String[] invalid:new String[][]{{"31.02.2027","15:45"},{"31.01.2027","24:00"},{"30.01.2026","15:45"},{"31.01.2027","5:00"},{"31.01.2027","15:45x"},{"","15:45"}}){boolean rejected=false;try{AlarmDelay.absolute(base,invalid[0],invalid[1]);}catch(IllegalArgumentException e){rejected=true;}check(rejected,"strict invalid/past date "+invalid[0]+" "+invalid[1]);}
   System.out.println("Alarm delivery, floating presentation, bounded playback and global quiet policy: all checks passed");
  }
  private static void check(boolean ok,String message){if(!ok)throw new AssertionError(message);}
