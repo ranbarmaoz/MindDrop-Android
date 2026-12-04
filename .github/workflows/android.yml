@@ -36,7 +36,7 @@ jobs:
           echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
           echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
       - name: Verify language parser
-        run: TZ=Asia/Jerusalem node --test tests/parser.test.cjs tests/ai.test.cjs tests/cleanup.test.cjs tests/smart.test.cjs
+        run: TZ=Asia/Jerusalem node --test tests/parser.test.cjs tests/ai.test.cjs tests/cleanup.test.cjs tests/smart.test.cjs tests/native-window.test.cjs
       - name: Verify alarm delivery and recovery policy
         run: |
           mkdir -p /tmp/alarm-policy

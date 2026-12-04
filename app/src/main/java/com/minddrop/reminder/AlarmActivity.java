@@ -27,7 +27,29 @@ public class AlarmActivity extends Activity {
  private ScrollView delayView;
  private TextView delayStatus,delayPreview;
  private Button delaySubmit;
- @Override public void onCreate(Bundle b){super.onCreate(b);setShowWhenLocked(true);setTurnScreenOn(true);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);if(Build.VERSION.SDK_INT>=30){getWindow().setDecorFitsSystemWindows(false);getWindow().setStatusBarColor(Color.TRANSPARENT);getWindow().setNavigationBarColor(Color.TRANSPARENT);getWindow().setNavigationBarContrastEnforced(false);WindowInsetsController c=getWindow().getInsetsController();if(c!=null)c.setSystemBarsAppearance(0,WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);}actionMenuRequested=getIntent().getBooleanExtra("showActions",false)||(b!=null&&b.getBoolean("actionsOpen",false));if(b!=null){delayMode=b.getString("delayMode","");delayId=b.getString("delayId","");delayScope=b.getString("delayScope","");delayDue=b.getLong("delayDue");delayAmount=b.getString("delayAmount","3");delayUnit=b.getInt("delayUnit",1);delayDate=b.getString("delayDate","");delayTime=b.getString("delayTime","");}render();}
+ @Override public void onCreate(Bundle b){
+  super.onCreate(b);
+  setShowWhenLocked(true);
+  setTurnScreenOn(true);
+  Window window=getWindow();
+  window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+  // AlarmTheme owns the system bar appearance. In particular, do not query
+  // Window.getInsetsController() before the decor view exists: some OEM
+  // PhoneWindow implementations throw instead of returning a null controller.
+  if(Build.VERSION.SDK_INT>=30){
+   window.setDecorFitsSystemWindows(false);
+   window.setStatusBarColor(Color.TRANSPARENT);
+   window.setNavigationBarColor(Color.TRANSPARENT);
+   window.setNavigationBarContrastEnforced(false);
+  }
+  actionMenuRequested=getIntent().getBooleanExtra("showActions",false)||(b!=null&&b.getBoolean("actionsOpen",false));
+  if(b!=null){
+   delayMode=b.getString("delayMode","");delayId=b.getString("delayId","");delayScope=b.getString("delayScope","");
+   delayDue=b.getLong("delayDue");delayAmount=b.getString("delayAmount","3");delayUnit=b.getInt("delayUnit",1);
+   delayDate=b.getString("delayDate","");delayTime=b.getString("delayTime","");
+  }
+  render();
+ }
  @Override protected void onSaveInstanceState(Bundle b){b.putBoolean("actionsOpen",actionsOpen);b.putString("delayMode",delayMode);b.putString("delayId",delayId);b.putString("delayScope",delayScope);b.putLong("delayDue",delayDue);b.putString("delayAmount",delayAmount);b.putInt("delayUnit",delayUnit);b.putString("delayDate",delayDate);b.putString("delayTime",delayTime);super.onSaveInstanceState(b);}
  @Override public void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);actionMenuRequested=i.getBooleanExtra("showActions",false);render();}
  @Override protected void onStart(){super.onStart();if(Build.VERSION.SDK_INT>=33)registerReceiver(changes,new IntentFilter(AlarmService.PRESENTATION_CHANGED),Context.RECEIVER_NOT_EXPORTED);else registerReceiver(changes,new IntentFilter(AlarmService.PRESENTATION_CHANGED));}

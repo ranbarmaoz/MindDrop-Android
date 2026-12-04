@@ -2,6 +2,10 @@
 
 This records the application milestones rather than an exhaustive commit list. Versions are beta releases or development milestones; a source milestone does not imply public APK distribution or physical device certification.
 
+## 3.7.2-beta.1 — 2026-12-04
+- Fix the confirmed native startup crash on opening the alarm screen/custom reschedule from the floating card: an early system-bar controller lookup could dereference an uninitialized DecorView. Use a dedicated alarm theme instead of requesting the controller during launch.
+- Add a source-level regression test for the alarm window initialization invariant. On-device acceptance is still required.
+
 ## 3.7.1-beta.1 — 2026-12-04
 - Replace nested custom-delay dialogs and spinner with a single native editor, preserve its input through presentation broadcasts, validate exact date/time, and handle action errors without losing the reminder.
 - Added local diagnostic events for opening the delay editor and failed controls. Physical-device reproduction is still required to confirm the reported crash is resolved.
