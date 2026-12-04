@@ -2,6 +2,12 @@
 
 This records the application milestones rather than an exhaustive commit list. Versions are beta releases or development milestones; a source milestone does not imply public APK distribution or physical device certification.
 
+## 3.7-beta.1 — 2026-12-04
+- Grouped capture proposes categories, priorities and details; edit any item or resolve missing times together before one approval.
+- In-flow rotating tips and a compact help launcher with editable examples.
+- SOS keyword and task switch, persistent special visual treatment in chat, timeline, alarm screens and notifications; quiet mode remains authoritative.
+- Custom rescheduling directly from alarm surfaces: minutes through years, or exact date and time. Stale dialogs cannot change another task.
+
 ## 3.6-beta.1 — 2026-12-03
 - Custom categories with emoji, task transfers and protected General category.
 - Atomic category deletion reassigns tasks without changing dates, status or alarm runtime.

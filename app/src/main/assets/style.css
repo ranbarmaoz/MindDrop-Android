@@ -261,3 +261,16 @@ body[data-screen="chat"] .brand small{max-width:100%;overflow:hidden;text-overfl
 #moveCategoryDialog .category-form{margin-top:10px}
 .category-form .subtle{font-size:12px}
 @media(max-width:350px){.category-manage{font-size:11px;padding:7px}.emoji-choices{grid-template-columns:repeat(5,minmax(0,1fr))}.category-list-row{gap:7px}.task-quick-actions .quick-move{font-size:10px}}
+
+/* Contextual help and grouped capture: in-flow, never an overlay on the composer. */
+.chat-help{width:34px;height:40px;flex:0 0 34px;display:grid;place-items:center;align-self:flex-end;background:transparent;color:var(--accent-ink);border-radius:16px}
+.chat-help svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.chat-help:active{background:var(--accent-soft)}.chat-tip{display:flex;align-items:center;gap:4px;max-width:100%;margin:10px 8px 4px;padding:4px 7px;background:var(--surface-soft);border:1px dashed var(--line);border-radius:12px;color:var(--muted)}
+.tip-copy{display:flex;align-items:center;flex:1;min-width:0;text-align:start;background:transparent;color:inherit;font-size:11px;line-height:1.5;gap:6px;padding:6px 2px}.tip-mark{font-weight:800;color:var(--accent-ink);flex-shrink:0}.tip-next{min-width:38px;min-height:38px;background:transparent;color:var(--accent-ink);font-size:18px;border-radius:10px}
+.help-examples{display:grid;gap:10px;margin-top:12px}.help-example{padding:12px;border-radius:14px;background:var(--surface-soft);display:grid;gap:7px}.help-example strong{font-size:14px}.help-command{font-family:inherit;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--surface);border:1px solid var(--line);padding:8px;border-radius:9px;font-size:12px;line-height:1.6;margin:0}
+.batch-panel{width:100%;max-width:100%}.batch-common{display:grid;background:var(--surface-soft);border-radius:12px;padding:8px;font-size:12px}.batch-common summary{cursor:pointer;padding:5px}.batch-common select{max-width:100%;width:100%;margin-top:6px}
+.sos-badge{display:inline-flex;align-items:center;justify-content:center;align-self:flex-start;width:max-content;max-width:100%;font-size:11px;font-weight:850;letter-spacing:.06em;background:#A3243A;color:#fff;padding:4px 8px;border-radius:8px;direction:ltr}
+.sos-task{border:1px solid #E16679!important;box-shadow:inset 0 0 0 1px #E1667940}.sos-field{color:#B82B44!important}
+html[data-theme=dark] .sos-field{color:#FF9EAC!important}
+@media(prefers-reduced-motion:no-preference){.sos-task .sos-badge{animation:sos-emphasis 1.4s ease-in-out 2}@keyframes sos-emphasis{50%{transform:scale(1.06);box-shadow:0 0 0 4px #E1667933}}}
+@media(max-height:530px){.chat-help{height:35px;width:30px;flex-basis:30px}.chat-tip{margin-block:5px}}

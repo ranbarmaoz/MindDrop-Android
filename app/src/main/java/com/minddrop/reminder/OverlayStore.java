@@ -15,7 +15,7 @@ final class OverlayStore {
  static void retain(Context c,JSONObject original,String state,long nextAt){
   String who=TaskStore.scope(c);List<JSONObject> all=all(c,who);String id=original.optString("id");
   all.removeIf(x->id.equals(x.optString("id")));
-  JSONObject card=new JSONObject();for(String k:new String[]{"id","title","details","dueAt"})TaskStore.change(card,k,original.opt(k));
+  JSONObject card=new JSONObject();for(String k:new String[]{"id","title","details","sos","dueAt"})TaskStore.change(card,k,original.opt(k));
   TaskStore.change(card,"visualState",state);TaskStore.change(card,"nextAt",nextAt);
   all.add(0,card);write(c,who,all);
  }

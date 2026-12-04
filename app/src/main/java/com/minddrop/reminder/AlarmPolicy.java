@@ -21,3 +21,22 @@ final class AlarmPolicy {
   return unacknowledged(state)&&due<=now-GRACE&&now-due<=RECENT;
  }
 }
+
+/** Custom snooze duration: calendar days/months/years preserve the local clock time. */
+final class AlarmDelay {
+ static long relative(long now,int number,int unit){
+  if(number<1||number>9999||unit<0||unit>5)throw new IllegalArgumentException("Invalid delay");
+  java.util.Calendar at=java.util.Calendar.getInstance();at.setTimeInMillis(now);
+  switch(unit){
+   case 0: at.add(java.util.Calendar.MINUTE,number);break;
+   case 1: at.add(java.util.Calendar.HOUR_OF_DAY,number);break;
+   case 2: at.add(java.util.Calendar.DAY_OF_MONTH,number);break;
+   case 3: at.add(java.util.Calendar.DAY_OF_MONTH,number*7);break;
+   case 4: at.add(java.util.Calendar.MONTH,number);break;
+   case 5: at.add(java.util.Calendar.YEAR,number);break;
+   default: throw new IllegalArgumentException("Invalid unit");
+  }
+  long result=at.getTimeInMillis();if(result<=now)throw new IllegalArgumentException("Not future");return result;
+ }
+ private AlarmDelay(){}
+}

@@ -6,7 +6,7 @@
   **A local-first, Hebrew-first Android reminder and task organizer.**
 
   [![Android CI](https://github.com/ranbarmaoz/MindDrop-Android/actions/workflows/android.yml/badge.svg?branch=main)](https://github.com/ranbarmaoz/MindDrop-Android/actions/workflows/android.yml)
-  ![Version](https://img.shields.io/badge/version-3.6--beta.1-7864D8)
+  ![Version](https://img.shields.io/badge/version-3.7--beta.1-7864D8)
   ![Android](https://img.shields.io/badge/Android-8.1%2B-3DDC84?logo=android&logoColor=white)
   ![Java](https://img.shields.io/badge/Java-17-ED8B00)
   ![Kotlin](https://img.shields.io/badge/Kotlin-2.3.21-7F52FF?logo=kotlin&logoColor=white)
@@ -38,7 +38,15 @@ The project is designed around three principles:
 | Accounts | Optional email/password sign-in, local-first storage, per-account task sync and guest import |
 | Accessibility | Light/dark/system themes, RTL layout, keyboard-aware viewport, labelled controls and adaptive dialogs |
 
-> **Beta status:** Android builds and automated logic/UI tests have passed. Physical-device acceptance, especially alarms when locked or under manufacturer battery restrictions, is still required. MindDrop is not an emergency or medical-critical alert system.
+> **Beta status:** Earlier Android builds and automated logic/UI tests have passed. Check CI for the current source revision. Physical-device acceptance, especially alarms when locked or under manufacturer battery restrictions, is still required. MindDrop is not an emergency or medical-critical alert system.
+
+## Faster capture (3.7)
+
+- Capture several tasks in one numbered or bulleted list, review proposed categories, priorities and descriptions together, and resolve only missing scheduling information. One explicit approval saves the separate tasks.
+- Open the compact chat tips button for copyable command examples. Rotating tips are interface hints, not stored chat messages.
+- Include `SOS` in a task to mark it automatically. A distinct badge, subtle animation and native reminder label highlight it. SOS does not bypass quiet mode, alarm safety limits or platform permissions.
+
+- Reschedule directly from the alarm: short snooze presets, relative durations (minutes to years), or an exact date and time.
 
 ## Architecture
 

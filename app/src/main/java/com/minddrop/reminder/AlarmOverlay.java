@@ -82,6 +82,7 @@ final class AlarmOverlay {
  private void refresh(){
   if(task==null||AlarmMute.isMuted(app)){detach();return;}
   if(!live()){detach();return;}
+  if(host==null&&AlarmActivity.isVisible()&&!AlarmPolicy.retainedVisual(task.optString("visualState"))){detach();return;}
   KeyguardManager kg=app.getSystemService(KeyguardManager.class);
   PowerManager pm=app.getSystemService(PowerManager.class);
   boolean permission=host!=null||Settings.canDrawOverlays(app),locked=kg!=null&&kg.isKeyguardLocked(),interactive=pm==null||pm.isInteractive();
@@ -118,7 +119,8 @@ final class AlarmOverlay {
   if(card==null||task==null)return;
   card.removeAllViews();
   String visualState=task.optString("visualState","ringing");boolean handled=AlarmPolicy.retainedVisual(visualState);boolean silent=!handled&&AlarmAudioPolicy.SILENT.equals(TaskStore.audioState(task));
-  TextView head=text("●  MINDDROP  ·  "+(handled?"התראה נשמרה במסך":silent?"תזכורת ממתינה · הצליל כבוי":"תזכורת פעילה"),12,handled?0xFF9DE8C4:0xFFC7BAFF,true);add(card,head,0);
+  boolean sos=task.optBoolean("sos");card.setBackground(outline(BG,22,sos?0xFFFF8299:0xFFAA99EF));
+  TextView head=text((sos?"SOS  ·  ":"●  MINDDROP  ·  ")+(handled?"התראה נשמרה במסך":silent?"תזכורת ממתינה · הצליל כבוי":"תזכורת פעילה"),12,sos?0xFFFF9AA9:handled?0xFF9DE8C4:0xFFC7BAFF,true);add(card,head,0);
   // Moving the small card is optional; the rest of the screen remains interactive.
   head.setContentDescription("MindDrop, תזכורת פעילה. אפשר לגרור למעלה ולמטה");
   head.setOnTouchListener(new View.OnTouchListener(){float start;int initial;boolean dragging;
@@ -133,7 +135,7 @@ final class AlarmOverlay {
   });
   String when=new SimpleDateFormat("HH:mm",Locale.US).format(new Date(task.optLong("dueAt")));
   TextView title=text(task.optString("title"),19,INK,true);title.setMaxLines(2);title.setEllipsize(TextUtils.TruncateAt.END);add(card,title,7);
-  String summary=handled?("done".equals(visualState)?"✓ סומנה כבוצעה":"◷ נדחתה עד "+new SimpleDateFormat("HH:mm",Locale.US).format(new Date(task.optLong("nextAt")))):(waiting>1?(waiting-1)+" תזכורות נוספות ממתינות":"ממתינה להחלטה שלך");
+  String summary=handled?("done".equals(visualState)?"✓ סומנה כבוצעה":"◷ נדחתה עד "+new SimpleDateFormat("dd.MM.yyyy · HH:mm",Locale.US).format(new Date(task.optLong("nextAt")))):(waiting>1?(waiting-1)+" תזכורות נוספות ממתינות":"ממתינה להחלטה שלך");
   add(card,text(when+" · "+summary,12,MUTED,false),5);
   if(!handled){LinearLayout quiet=row();if(!silent)item(quiet,button("השתק צלצולים",PANEL,()->act("mute_all",0)));item(quiet,button("מצב שקט",RED,()->act("quiet_mode",0)));add(card,quiet,7);}
   java.util.ArrayList<String> otherNames=new java.util.ArrayList<>();
@@ -159,7 +161,8 @@ final class AlarmOverlay {
    item(actions,button("5 דקות",ACCENT,()->act("snooze",5)));
    item(actions,button("10 דקות",ACCENT,()->act("snooze",10)));
    item(actions,button("30 דקות",ACCENT,()->act("snooze",30)));
-   item(actions,button("חזרה",PANEL,()->{mode="main";populate();}));
+   item(actions,button("שעה",ACCENT,()->act("snooze",60)));
+   LinearLayout custom=row();item(custom,button("זמן מותאם",ACCENT,()->openAlarm(true)));item(custom,button("חזרה",PANEL,()->{mode="main";populate();}));add(card,actions,7);actions=custom;
   }else{
    item(actions,button("✓ בוצע",GREEN,()->act("done",0)));
    item(actions,button("דחייה",ACCENT,()->{mode="snooze";populate();}));
@@ -174,8 +177,9 @@ final class AlarmOverlay {
   Intent i=new Intent(app,AlarmService.class).setAction(action).putExtra("id",task.optString("id")).putExtra("scope",scope).putExtra("expectedDue",task.optLong("dueAt")).putExtra("visualState",task.optString("visualState","ringing")).putExtra("minutes",mins);
   try{app.startService(i);}catch(Exception e){issue("action_"+e.getClass().getSimpleName());}
  }
- private void openAlarm(){
+ private void openAlarm(){openAlarm(false);}
+ private void openAlarm(boolean customDelay){
   if(!live()){detach();return;}
-  try{app.startActivity(new Intent(app,AlarmActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("id",task.optString("id")));}catch(Exception e){issue("open_"+e.getClass().getSimpleName());android.widget.Toast.makeText(app,"לא ניתן לפתוח פרטים כרגע. כל הפעולות זמינות כאן.",android.widget.Toast.LENGTH_SHORT).show();}
+  try{app.startActivity(new Intent(app,AlarmActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("id",task.optString("id")).putExtra("scope",scope).putExtra("expectedDue",task.optLong("dueAt")).putExtra("customDelay",customDelay));}catch(Exception e){issue("open_"+e.getClass().getSimpleName());android.widget.Toast.makeText(app,"לא ניתן לפתוח פרטים כרגע. כל הפעולות זמינות כאן.",android.widget.Toast.LENGTH_SHORT).show();}
  }
 }

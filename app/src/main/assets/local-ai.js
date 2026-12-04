@@ -17,7 +17,7 @@ function useModel(text,pending){
 }
 // Fast path never waits for the local language model on routine turns.
 function routeModel(text,pending,basic,preference="fast"){
- if(!useModel(text,pending))return false;
+ if(/(?:^|[\s,;:])SOS(?:[\s,;:.!?]|$)/i.test(text)||C.isBatch(pending)||C.isBatch(basic?.pending)||!useModel(text,pending))return false;
  if(P.greeting(normalized(text)))return false;
  if(preference==="deep")return true;
  if(pending)return false;

@@ -19,9 +19,10 @@ public class AlarmActivity extends Activity {
  private static volatile boolean visible;static boolean isVisible(){return visible;}
  private final BroadcastReceiver changes=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){if(!isFinishing())render();}};
  private String id;private boolean expanded,actionMenuRequested,actionsOpen;
- @Override public void onCreate(Bundle b){super.onCreate(b);setShowWhenLocked(true);setTurnScreenOn(true);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);if(Build.VERSION.SDK_INT>=30){getWindow().setDecorFitsSystemWindows(false);getWindow().setStatusBarColor(Color.TRANSPARENT);getWindow().setNavigationBarColor(Color.TRANSPARENT);getWindow().setNavigationBarContrastEnforced(false);WindowInsetsController c=getWindow().getInsetsController();if(c!=null)c.setSystemBarsAppearance(0,WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);}actionMenuRequested=getIntent().getBooleanExtra("showActions",false)||(b!=null&&b.getBoolean("actionsOpen",false));render();}
+ private AlertDialog delayDialog;
+ @Override public void onCreate(Bundle b){super.onCreate(b);setShowWhenLocked(true);setTurnScreenOn(true);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);if(Build.VERSION.SDK_INT>=30){getWindow().setDecorFitsSystemWindows(false);getWindow().setStatusBarColor(Color.TRANSPARENT);getWindow().setNavigationBarColor(Color.TRANSPARENT);getWindow().setNavigationBarContrastEnforced(false);WindowInsetsController c=getWindow().getInsetsController();if(c!=null)c.setSystemBarsAppearance(0,WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);}actionMenuRequested=getIntent().getBooleanExtra("showActions",false)||(b!=null&&b.getBoolean("actionsOpen",false));render();openRequestedDelay(getIntent());}
  @Override protected void onSaveInstanceState(Bundle b){b.putBoolean("actionsOpen",actionsOpen);super.onSaveInstanceState(b);}
- @Override public void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);actionMenuRequested=i.getBooleanExtra("showActions",false);render();}
+ @Override public void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);actionMenuRequested=i.getBooleanExtra("showActions",false);render();openRequestedDelay(i);}
  @Override protected void onStart(){super.onStart();if(Build.VERSION.SDK_INT>=33)registerReceiver(changes,new IntentFilter(AlarmService.PRESENTATION_CHANGED),Context.RECEIVER_NOT_EXPORTED);else registerReceiver(changes,new IntentFilter(AlarmService.PRESENTATION_CHANGED));}
  @Override protected void onStop(){try{unregisterReceiver(changes);}catch(Exception ignored){}visible=false;super.onStop();}
  @Override protected void onResume(){super.onResume();render();}
@@ -47,10 +48,11 @@ public class AlarmActivity extends Activity {
   JSONObject t=q.get(0);String next=t.optString("id");if(!next.equals(id)){expanded=false;actionsOpen=false;}id=next;if(actionMenuRequested){actionsOpen=true;actionMenuRequested=false;}long due=t.optLong("dueAt",System.currentTimeMillis());Date date=new Date(due);
   LinearLayout r=new LinearLayout(this);r.setOrientation(LinearLayout.VERTICAL);r.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);r.setGravity(Gravity.CENTER);r.setPadding(dp(20),dp(24),dp(20),dp(22));r.setBackgroundColor(BG);
   boolean silent=AlarmAudioPolicy.SILENT.equals(TaskStore.audioState(t));
-  TextView label=text(silent?"MINDDROP  •  הצליל כבוי, ממתין לפעולה":"MINDDROP  •  הגיע הזמן",13,0xFFBDB2FF,true);add(r,label,0);
+  boolean sos=t.optBoolean("sos");
+  TextView label=text((sos?"SOS  •  ":"MINDDROP  •  ")+(silent?"הצליל כבוי, ממתין לפעולה":sos?"משימה בעדיפות מיוחדת":"הגיע הזמן"),13,sos?0xFFFF9AA9:0xFFBDB2FF,true);add(r,label,0);
   add(r,text(new SimpleDateFormat("HH:mm",Locale.US).format(date),55,INK,true),10);
   add(r,text(new SimpleDateFormat("EEEE, dd.MM.yyyy",new Locale("he","IL")).format(date),15,MUTED,false),0);
-  TextView title=text(t.optString("title"),27,INK,true);add(r,title,14);
+  TextView title=text(t.optString("title"),27,sos?0xFFFFD5DC:INK,true);add(r,title,14);
   if(q.size()>1){java.util.ArrayList<String> names=new java.util.ArrayList<>();for(int n=1;n<Math.min(q.size(),4);n++)names.add(q.get(n).optString("title"));add(r,text("נוספות: "+android.text.TextUtils.join(" · ",names),13,MUTED,false),7);}
   if(!silent)button(r,"השתק את כל הצלצולים",PANEL,INK,16,()->act("mute_all",0,0));button(r,"מצב שקט - כבה גם התראות עתידיות",PANEL,INK,14,()->act("quiet_mode",0,0));
   LinearLayout detail=new LinearLayout(this);detail.setOrientation(LinearLayout.VERTICAL);detail.setBackground(bg(PANEL,18));detail.setPadding(dp(12),dp(2),dp(12),dp(4));add(r,detail,18);
@@ -78,15 +80,47 @@ public class AlarmActivity extends Activity {
 
  }
  @Override public void onBackPressed(){if(actionsOpen){actionsOpen=false;render();}else super.onBackPressed();}
- private void showSnooze(){
-  if(current()==null)return;
-  String[] labels={"5 דקות","10 דקות","15 דקות","30 דקות","שעה","בחר תאריך ושעה אחרים"};
-  int[] minutes={5,10,15,30,60};
-  new AlertDialog.Builder(this).setTitle("מתי להזכיר שוב?").setItems(labels,(d,w)->{if(w<minutes.length)act("snooze",minutes[w],0);else chooseDate();}).setNegativeButton("חזור",null).show();
+ private void openRequestedDelay(Intent i){
+  if(!i.getBooleanExtra("customDelay",false))return;
+  i.removeExtra("customDelay");
+  JSONObject t=current();if(t!=null&&t.optString("id").equals(i.getStringExtra("id"))&&TaskStore.scope(this).equals(i.getStringExtra("scope"))&&t.optLong("dueAt")==i.getLongExtra("expectedDue",-1))showCustomDelay();
  }
- private void chooseDate(){Calendar now=Calendar.getInstance();
+ private boolean delayTarget(String target,String who,long due){
+  JSONObject t=current();return !isFinishing()&&!AlarmMute.isMuted(this)&&t!=null&&target.equals(t.optString("id"))&&who.equals(TaskStore.scope(this))&&due==t.optLong("dueAt");
+ }
+ private void showSnooze(){
+  JSONObject selected=current();if(selected==null)return;final String target=selected.optString("id"),who=TaskStore.scope(this);final long due=selected.optLong("dueAt");
+  String[] labels={"5 דקות","10 דקות","15 דקות","30 דקות","שעה","זמן מותאם (שעות, ימים, חודשים...)","בחר תאריך ושעה"};
+  int[] minutes={5,10,15,30,60};
+  new AlertDialog.Builder(this).setTitle("מתי להזכיר שוב?").setItems(labels,(d,w)->{if(!delayTarget(target,who,due))return;if(w<minutes.length)act("snooze",minutes[w],0);else if(w==minutes.length)showCustomDelay();else chooseDate();}).setNegativeButton("חזור",null).show();
+ }
+ private void showCustomDelay(){
+  JSONObject t=current();if(t==null)return;
+  final String target=t.optString("id"),who=TaskStore.scope(this);final long due=t.optLong("dueAt");
+  if(delayDialog!=null&&delayDialog.isShowing())return;
+  LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);form.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);form.setPadding(dp(22),dp(8),dp(22),dp(8));
+  add(form,text("דחה את: "+t.optString("title"),15,0xFF40485A,true),0);
+  EditText count=new EditText(this);count.setInputType(InputType.TYPE_CLASS_NUMBER);count.setText("3");count.setSelectAllOnFocus(true);count.setHint("כמות");count.setContentDescription("כמות זמן לדחייה");count.setSingleLine(true);add(form,count,8);
+  Spinner unit=new Spinner(this);String[] units={"דקות","שעות","ימים","שבועות","חודשים","שנים"};ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,units);adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);unit.setAdapter(adapter);unit.setSelection(1);unit.setContentDescription("יחידת זמן");add(form,unit,8);
+  TextView preview=text("",14,0xFF40485A,false);add(form,preview,12);
+  Runnable update=()->{try{long at=AlarmDelay.relative(System.currentTimeMillis(),Integer.parseInt(count.getText().toString()),unit.getSelectedItemPosition());preview.setText("המועד החדש: "+new SimpleDateFormat("dd.MM.yyyy · HH:mm",Locale.US).format(new Date(at)));}catch(Exception e){preview.setText("בחר כמות חיובית (עד 9999).");}};
+  count.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){update.run();}public void afterTextChanged(android.text.Editable s){}});
+  unit.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onItemSelected(android.widget.AdapterView<?> p,View v,int pos,long id){update.run();}public void onNothingSelected(android.widget.AdapterView<?> p){}});
+  delayDialog=new AlertDialog.Builder(this).setTitle("תזמון מותאם").setView(form).setNegativeButton("חזור",null).setNeutralButton("תאריך ושעה",(d,w)->{if(delayTarget(target,who,due))chooseDate();}).setPositiveButton("קבע מועד",null).create();
+  delayDialog.setOnShowListener(d->{update.run();delayDialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+   if(!delayTarget(target,who,due)){delayDialog.dismiss();Toast.makeText(this,"התזכורת השתנתה. בחר שוב.",Toast.LENGTH_LONG).show();return;}
+   try{long at=AlarmDelay.relative(System.currentTimeMillis(),Integer.parseInt(count.getText().toString()),unit.getSelectedItemPosition());delayDialog.dismiss();act("reschedule",0,at);}catch(Exception e){count.setError("יש להזין מספר חיובי עד 9999");}
+  });});delayDialog.show();
+ }
+ private void chooseDate(){
+  JSONObject t=current();if(t==null)return;final String target=t.optString("id"),who=TaskStore.scope(this);final long due=t.optLong("dueAt");
+  Calendar now=Calendar.getInstance();now.add(Calendar.HOUR_OF_DAY,1);
   DatePickerDialog date=new DatePickerDialog(this,(d,y,m,day)->{
-   Calendar at=Calendar.getInstance();at.set(y,m,day);new TimePickerDialog(this,(tp,hour,minute)->{at.set(Calendar.HOUR_OF_DAY,hour);at.set(Calendar.MINUTE,minute);at.set(Calendar.SECOND,0);at.set(Calendar.MILLISECOND,0);if(at.getTimeInMillis()<=System.currentTimeMillis()){Toast.makeText(this,"בחר מועד עתידי",Toast.LENGTH_LONG).show();chooseDate();}else act("reschedule",0,at.getTimeInMillis());},now.get(Calendar.HOUR_OF_DAY),now.get(Calendar.MINUTE),true).show();
+   if(!delayTarget(target,who,due))return;
+   Calendar at=Calendar.getInstance();at.set(y,m,day);new TimePickerDialog(this,(tp,hour,minute)->{
+    if(!delayTarget(target,who,due)){Toast.makeText(this,"התזכורת השתנתה. בחר שוב.",Toast.LENGTH_LONG).show();return;}
+    at.set(Calendar.HOUR_OF_DAY,hour);at.set(Calendar.MINUTE,minute);at.set(Calendar.SECOND,0);at.set(Calendar.MILLISECOND,0);if(at.getTimeInMillis()<=System.currentTimeMillis()){Toast.makeText(this,"בחר מועד עתידי",Toast.LENGTH_LONG).show();chooseDate();}else act("reschedule",0,at.getTimeInMillis());
+   },now.get(Calendar.HOUR_OF_DAY),now.get(Calendar.MINUTE),true).show();
   },now.get(Calendar.YEAR),now.get(Calendar.MONTH),now.get(Calendar.DAY_OF_MONTH));date.getDatePicker().setMinDate(System.currentTimeMillis()-1000);date.show();
  }
  private void showActions(){if(current()==null)return;actionsOpen=true;render();}

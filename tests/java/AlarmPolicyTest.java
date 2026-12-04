@@ -45,6 +45,12 @@ public final class AlarmPolicyTest {
   check(!AlarmPolicy.quietBlocks(false,due,0),"normal alarm behavior before any mute");
   check(!AlarmPolicy.acceptableDelivery("muted",due,due,true,false,now),"muted state cannot be retried");
   check(!AlarmPolicy.recover("muted",due,now,false),"muted row cannot be recovered");
+  java.util.Calendar date=java.util.Calendar.getInstance();date.clear();date.set(2026,java.util.Calendar.JANUARY,31,12,30,0);long base=date.getTimeInMillis();
+  check(AlarmDelay.relative(base,3,1)-base==10800000L,"custom relative hours");
+  date.setTimeInMillis(AlarmDelay.relative(base,1,4));check(date.get(java.util.Calendar.MONTH)==java.util.Calendar.FEBRUARY&&date.get(java.util.Calendar.DAY_OF_MONTH)==28&&date.get(java.util.Calendar.HOUR_OF_DAY)==12,"month end is clipped");
+  date.setTimeInMillis(AlarmDelay.relative(base,1,5));check(date.get(java.util.Calendar.YEAR)==2027&&date.get(java.util.Calendar.MONTH)==java.util.Calendar.JANUARY&&date.get(java.util.Calendar.DAY_OF_MONTH)==31,"custom year");
+  date.setTimeInMillis(AlarmDelay.relative(base,2,3));check(date.get(java.util.Calendar.MONTH)==java.util.Calendar.FEBRUARY&&date.get(java.util.Calendar.DAY_OF_MONTH)==14,"custom weeks");
+  for(int n:new int[]{0,-1,10000}){boolean rejected=false;try{AlarmDelay.relative(base,n,1);}catch(IllegalArgumentException e){rejected=true;}check(rejected,"invalid custom delay rejected");}
   System.out.println("Alarm delivery, floating presentation, bounded playback and global quiet policy: all checks passed");
  }
  private static void check(boolean ok,String message){if(!ok)throw new AssertionError(message);}
