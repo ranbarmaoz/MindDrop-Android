@@ -1,7 +1,7 @@
 (function(){
 "use strict";
 const $=id=>document.getElementById(id), native=window.MindDropNative;
-const defaults={work:{name:"עבודה",emoji:"💼"},home:{name:"בית ומשפחה",emoji:"🏡"},study:{name:"לימודים",emoji:"📚"},recovery:{name:"החלמה",emoji:"🌱"},personal:{name:"אישי",emoji:"🙋"},idea:{name:"רעיונות",emoji:"💡"},other:{name:"כללי",emoji:"🗂️"}};
+const defaults={work:{name:"עבודה",emoji:"💼"},home:{name:"בית ומשפחה",emoji:"🏡"},study:{name:"לימודים",emoji:"📚"},recovery:{name:"החלמה",emoji:"🌱"},personal:{name:"אישי",emoji:"🙋"},idea:{name:"רעיונות",emoji:"💡"},other:{name:"אחר",emoji:"🗂️"}};
 const cats={...defaults};
 const catText=k=>{const c=cats[k]||cats.other;return c.emoji+" "+c.name};
 const emojis=["🌿","🌻","🪴","🌳","💼","🏡","📚","🎓","🧠","💡","🛠️","🛒","💰","📅","🎯","🏃","⚽","🎨","🎵","🚗","✈️","🐶","🐱","❤️","🌱","🍽️","🧹","🎁","🙋","👪","💻","🗂️"];
@@ -9,7 +9,7 @@ let categoryKey="",categoryDelete=null,moveTarget=null,doneTarget=null;
 
 const priorities={urgent:"דחוף וחשוב",important:"חשוב אבל לא דחוף",low:"לא קריטי"};
 const statusNames={muted:"מושתק במצב שקט",scheduled:"צלצול מתוזמן",ringing:"מצלצל כעת",stopped:"הצלצול נעצר",cancelled:"התזכורת בוטלה",permission:"נדרשת הרשאה להפעלת צלצול",failed:"הצלצול לא תוזמן",missed:"מועד הצלצול חלף",none:"לא הוגדר צלצול"};
-function getCloud(){try{return native?.accountState?JSON.parse(native.accountState()):{scope:"guest",signedIn:false,version:"3.7.2",guestCount:0}}catch{return {scope:"guest",signedIn:false,version:"3.7.2",guestCount:0}}}
+function getCloud(){try{return native?.accountState?JSON.parse(native.accountState()):{scope:"guest",signedIn:false,version:"3.8",guestCount:0}}catch{return {scope:"guest",signedIn:false,version:"3.8",guestCount:0}}}
 let cloud=getCloud(),scope=cloud.scope||"guest",importPending=false;
 const scoped=(key,who=scope)=>who==="guest"?key:who+"."+key;
 const safe=(key,def,who=scope)=>{try{return JSON.parse(localStorage.getItem(scoped(key,who))||"null")??def}catch{return def}};
@@ -103,6 +103,7 @@ async function remove(id){if(native){if(native.removeAsync){await new Promise((r
 function formatted(at){if(!at)return "ללא מועד";const d=new Date(at);return d.toLocaleDateString("he-IL",{weekday:"long"})+" · "+[String(d.getDate()).padStart(2,"0"),String(d.getMonth()+1).padStart(2,"0"),d.getFullYear()].join(".")+" · "+d.toLocaleTimeString("he-IL",{hour:"2-digit",minute:"2-digit",hour12:false})}
 function detailBlock(t){const el=node("details","task-details");el.append(node("summary","","פירוט המשימה"),node("p","",t.details||"טרם הוזן פירוט למשימה הישנה."));return el}
 const tipExamples=[
+ ["שמירה מהירה","המילים ׳שמירה מהירה׳ מאשרות שמירה מיידית של משימה בכל שורה, בקטגוריית אחר ובעדיפות חשוב אבל לא דחוף. ללא תאריך: היום. ללא שעה: ללא צלצול.","שמירה מהירה למחר:\n10:00 - לקרוא ספר\n1530 - לקנות חלב\nלסדר את המטבח"],
  ["קליטה מרובה","כתוב משימות בשורות נפרדות. אציג סיכום אחד, בלי לתחקר אותך.","משימות למחר:\n1. 10:00 - לשלוח מייל\n2. 12:00 - לקנות חלב\n3. לסדר את המטבח"],
  ["מועד יחסי","אפשר לקבוע צלצול בלי לחשב את השעה בעצמך.","תזכיר לי עוד 20 דקות להוציא את הכלבים"],
  ["תאריך משותף","כותרת עם תאריך חלה על כל השורות, אלא אם כתבת מועד אחר בפריט.","3 משימות למחר:\n1. 10:00 - לקרוא ספר\n2. 12:00 - לקנות חלב\n3. 17:00 - להתקשר לחבר"],
@@ -230,6 +231,11 @@ function send(text){text=(text||"").trim();if(!text)return;if(aiRequest){tell("�
  const at=new Date(),req={id:String(Date.now())+"-"+(++aiSequence),scope,text,at,pending:pending?JSON.parse(JSON.stringify(pending)):null,started:performance.now(),minDelay:aiEnabled?500:0,model:false};
  aiRequest=req;advanceTip();addMessage({role:"user",text});renderAi();
  try{
+  // The command itself is explicit authorization. Never send it to the model or query router.
+  const quick=MindQuickSave.parse(text,at);
+  if(quick){req.minDelay=0;finishRequest(req,()=>processResult(quick.errors
+   ?{kind:"reply",pending:req.pending,text:"שמירה מהירה לא בוצעה. שום משימה מהרשימה לא נשמרה.\n"+quick.errors.join("\n")}
+   :{kind:"quickCommit",pending:req.pending,items:quick.items}));return}
   const normalized=MindParser.normalize(text).replace(/[.!?]+$/,"").trim();
   const stated=normalized.match(/^(?:היי[, ]+)?(?:קוראים לי|שמי)\s+([א-תA-Za-z][א-תA-Za-z'״׳ -]{0,47})$/);
   const asking=/^(?:היי[, ]+)?(?:את[ה]? (?:זוכר(?:ת)?|יודע(?:ת)?) )?(?:איך קוראים לי|מה השם שלי|מה שמי)$/.test(normalized);
@@ -271,26 +277,36 @@ function processResult(parsed){try{
   addMessage({role:"bot",text:MindTaskQuery.answer(parsed.query,live,new Date()),taskQuery:parsed.query.unsupported?MindTaskQuery.validate({action:"count"}):MindTaskQuery.validate(parsed.query)});return;
  }
  if(parsed.kind==="reply"){addMessage({role:"bot",text:parsed.text});return}
- if(parsed.kind==="commit"){
-  if(parsed.items.some(e=>e.task.remind&&e.task.dueAt<=Date.now())){processResult(MindConversation.review(parsed.pending,new Date(),"אחד המועדים חלף לפני השמירה. "));return}
+ if(parsed.kind==="commit"||parsed.kind==="quickCommit"){
+  const quick=parsed.kind==="quickCommit";
+  if(!quick&&parsed.items.some(e=>e.task.remind&&e.task.dueAt<=Date.now())){processResult(MindConversation.review(parsed.pending,new Date(),"אחד המועדים חלף לפני השמירה. "));return}
   const total=parsed.items.length;let saved=0,scheduled=0,withoutAlarm=0,muted=0;const problems=[];
   // Save each authorized task separately. Persist progress so retrying cannot repeat earlier successes.
   for(const entry of parsed.items){
    const t=entry.task;
    try{
+    // A clock may pass while saving a batch. Never arm an elapsed quick-save reminder.
+    if(quick&&t.remind&&t.dueAt<=Date.now()){t.remind=false;entry.past=true}
     const result=save(t);saved++;
     if(!result.remind)withoutAlarm++;else if(result.alarmState==="scheduled")scheduled++;else if(result.alarmState==="muted")muted++;else problems.push(result.title+" - "+(statusNames[result.alarmState]||"הצלצול לא תוזמן"));
-    pending.items.shift();pending.expected=pending.items.length;persist("minddrop.pending",pending.items.length?pending:null);
-    addMessage({role:"bot",taskId:result.id,tentative:entry.tentative});
+    if(!quick){pending.items.shift();pending.expected=pending.items.length;persist("minddrop.pending",pending.items.length?pending:null)}
+    if(!quick)addMessage({role:"bot",taskId:result.id,tentative:entry.tentative});
    }catch(e){problems.push("לא נשמרה המשימה ״"+t.title+"״: "+e.message);break}
   }
-  if(saved===total)pending=null;
+  if(!quick&&saved===total)pending=null;
   persist("minddrop.pending",pending);
   renderOverview();renderTimeline();
-  let summary="נשמרו "+saved+" מתוך "+total+" משימות. "+scheduled+" צלצולים תוזמנו."+(withoutAlarm?" "+withoutAlarm+" משימות ללא צלצול.":"");
+  let summary=(quick?"שמירה מהירה: ":"")+"נשמרו "+saved+" מתוך "+total+" משימות. "+scheduled+" צלצולים תוזמנו."+(withoutAlarm?" "+withoutAlarm+" משימות ללא צלצול.":"");
   if(muted)summary+=" "+muted+" צלצולים מושהים במצב שקט.";
   if(problems.length)summary+="\n"+problems.join("\n");
-  if(saved<total)summary+="\nהמשימות שלא נשמרו נשארו בטיוטה. אפשר לאשר שוב או לבטל.";
+  if(quick){
+   const elapsed=parsed.items.slice(0,saved).filter(e=>e.past);
+   if(elapsed.length)summary+="\nללא צלצול כי המועד עבר: "+elapsed.map(e=>e.task.title).join(", ")+".";
+   const dateOnly=parsed.items.slice(0,saved).filter(e=>e.dateOnly).length;
+   if(dateOnly)summary+="\n"+dateOnly+" משימות בלי שעה נשמרו בתאריך שנבחר, ללא צלצול (12:00 לצורך סידור בלבד).";
+   if(saved<total)summary+="\nלא נשמרו: "+parsed.items.slice(saved).map(e=>e.task.title).join(", ")+". שלח מחדש רק את המשימות שלא נשמרו.";
+   if(pending)summary+="\nהטיוטה הקודמת נשארה ללא שינוי.";
+  }else if(saved<total)summary+="\nהמשימות שלא נשמרו נשארו בטיוטה. אפשר לאשר שוב או לבטל.";
   addMessage({role:"bot",text:summary});
  }
  }catch(e){addMessage({role:"bot",text:"לא ניתן להשלים את הפעולה: "+e.message})}}
@@ -463,7 +479,7 @@ function renderCloud(){
  $("importLocal").classList.toggle("hidden",!signed||!cloud.guestCount);
  $("signedOut").classList.toggle("hidden",signed);$("signedIn").classList.toggle("hidden",!signed);
  $("signedInEmail").textContent=cloud.email||"";$("syncDetail").textContent=cloud.syncStatus||"";
- $("installedVersion").textContent=cloud.version||"3.7.2";
+ $("installedVersion").textContent=cloud.version||"3.8";
  $("accountNotice").textContent=cloud.notice||"";$("cloudNotice").textContent=cloud.notice||"";
  $("loginButton").disabled=!!cloud.busy||!native?.accountLogin;$("signupButton").disabled=$("loginButton").disabled;
  $("logoutButton").disabled=!!cloud.busy;$("checkUpdates").disabled=!!cloud.busy||!native?.checkUpdates;
@@ -569,7 +585,7 @@ $("createCategoryForm").onsubmit=e=>{
 function requestCategoryDelete(id){
  if(id==="other"||!cats[id]||$("categoryDeleteConfirm").open)return;
  const count=tasks.filter(t=>t.category===id).length;categoryDelete={id,count,scope};
- $("categoryDeleteName").textContent=catText(id);$("categoryDeleteDescription").textContent=count?"כל "+count+" המשימות, כולל משימות שבוצעו, יעברו לכללי. אף משימה לא תימחק והצלצולים לא ישתנו.":"הקטגוריה ריקה. היא תוסר מרשימת הקטגוריות.";
+ $("categoryDeleteName").textContent=catText(id);$("categoryDeleteDescription").textContent=count?"כל "+count+" המשימות, כולל משימות שבוצעו, יעברו לקטגוריית אחר. אף משימה לא תימחק והצלצולים לא ישתנו.":"הקטגוריה ריקה. היא תוסר מרשימת הקטגוריות.";
  $("categoryDeleteError").textContent="";$("categoryDeleteConfirm").showModal();$("cancelCategoryDelete").focus();
 }
 $("cancelCategoryDelete").onclick=()=>$("categoryDeleteConfirm").close();
@@ -579,7 +595,7 @@ $("confirmCategoryDelete").onclick=()=>{
  try{
   if(!cats[d.id]||d.id==="other"||tasks.filter(t=>t.category===d.id).length!==d.count)throw Error("הנתונים השתנו. ביטול ופתיחה מחדש של האישור.");
   if(native?.deleteCategory)bridgeResult(native.deleteCategory(d.id,scope,d.count));else if(!native){const registry=safe("minddrop.categories",{});registry[d.id]=null;persist("minddrop.preview",tasks.map(t=>t.category===d.id?{...t,category:"other",updatedAt:Date.now()}:t));persist("minddrop.categories",registry)}else throw Error("נדרשת גרסה מעודכנת");
-  $("categoryDeleteConfirm").close();refresh();renderCategoryList();tell(d.count?"הקטגוריה הוסרה. "+d.count+" משימות הועברו לכללי.":"הקטגוריה הוסרה.");
+  $("categoryDeleteConfirm").close();refresh();renderCategoryList();tell(d.count?"הקטגוריה הוסרה. "+d.count+" משימות הועברו לקטגוריית אחר.":"הקטגוריה הוסרה.");
  }catch(e){$("categoryDeleteError").textContent=e.message}
 };
 function openMoveCategory(id){

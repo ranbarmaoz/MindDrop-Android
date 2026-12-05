@@ -7,7 +7,7 @@ import org.json.*;
 final class CategoryPolicy {
  static final String GENERAL="other";
  static final String[] KEYS={"work","home","study","recovery","personal","idea","other"};
- static final String[] NAMES={"עבודה","בית ומשפחה","לימודים","החלמה","אישי","רעיונות","כללי"};
+ static final String[] NAMES={"עבודה","בית ומשפחה","לימודים","החלמה","אישי","רעיונות","אחר"};
  static final String[] EMOJIS={"💼","🏡","📚","🌱","🙋","💡","🗂️"};
  static JSONObject definition(String id) {
   for(int i=0;i<KEYS.length;i++)if(KEYS[i].equals(id))return def(NAMES[i],EMOJIS[i]);

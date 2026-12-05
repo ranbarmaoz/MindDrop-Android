@@ -2,6 +2,12 @@
 
 This records the application milestones rather than an exhaustive commit list. Versions are beta releases or development milestones; a source milestone does not imply public APK distribution or physical device certification.
 
+## 3.8-beta.1 - 2026-12-05
+- Explicit Hebrew command "שמירה מהירה" saves one or up to 50 tasks directly, offline, without AI or approval dialogue.
+- Defaults to today, category other (now displayed as אחר), important/non-urgent; missing time means no alarm. Explicit elapsed times retain their date/time but are not armed.
+- Flexible numeric and Hebrew date spellings, compact clocks, shared dates and optional explicit per-item metadata. Validate the entire batch before saving; preserve existing drafts and report native write/alarm failures.
+- Add parser and composer integration tests and an in-app help example.
+
 ## 3.7.2-beta.1 — 2026-12-04
 - Fix the confirmed native startup crash on opening the alarm screen/custom reschedule from the floating card: an early system-bar controller lookup could dereference an uninitialized DecorView. Use a dedicated alarm theme instead of requesting the controller during launch.
 - Add a source-level regression test for the alarm window initialization invariant. On-device acceptance is still required.

@@ -10,7 +10,7 @@ const finish=/^(?:סיימתי|זה הכל|זה הכול|אלו כל המשימ�
 const detailsAll=/^(?:השתמש(?:י)? בכותרות כפירוט|הכותרות מספיקות|אין פירוט נוסף לכולן|אין פירוט נוסף לכל המשימות)$/;
 const question=/^(?:מה|איך|למה|מדוע|מתי|איפה|האם|איזה|מי|כמה|אפשר|אני יכול|את יכולה|אתה יכול)(?:\s|$)/;
 // Classification is a user decision, not just a keyword guess. Parser defaults are suggestions.
-const categories={work:"עבודה",home:"בית ומשפחה",study:"לימודים",recovery:"החלמה",personal:"אישי",idea:"רעיונות",other:"כללי"};
+const categories={work:"עבודה",home:"בית ומשפחה",study:"לימודים",recovery:"החלמה",personal:"אישי",idea:"רעיונות",other:"אחר"};
 const priorities={urgent:"דחוף וחשוב",important:"חשוב אבל לא דחוף",low:"לא קריטי"};
 const aliases={work:"עבודה|מקצועי|מקצועית",home:"בית ומשפחה|משפחה|בית",study:"לימודים|לימוד",recovery:"החלמה|בריאות",personal:"אישי|אישית|חיים אישיים|פרטי|פרטית",idea:"רעיונות|רעיון",other:"כללי|אחר|אחרת"};
 function improvise(raw){return /^תאלתר(?:י)?\s*[,;:]\s*/u.test(raw.trim())|| /(?:^|[\s,;.!?:])תאלתר(?:י)?(?:\s+(?:לכולן|לכולם|לכל המשימות|לגבי הסיווג))?[.!?\s]*$/u.test(raw.trim())}

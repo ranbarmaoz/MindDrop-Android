@@ -83,7 +83,7 @@ const cleanErrors=[];cleanPage.on('pageerror',err=>cleanErrors.push(err.message)
 await cleanPage.addInitScript(()=>{
  const now=Date.now(),base={details:'פירוט בדיקה',status:'open',category:'personal',priority:'important',remind:true,alarmState:'missed',createdAt:now-86400000};
  let tasks=[{...base,id:'c1',title:'משימה ישנה',dueAt:now-86400000},{...base,id:'c2',title:'משימה באיחור',dueAt:now-3600000},{...base,id:'c3',title:'משימה ללא מועד',dueAt:null,remind:false,alarmState:'none'},{...base,id:'c4',title:'משימה עתידית',dueAt:now+86400000,alarmState:'scheduled'},{...base,id:'c5',title:'משימה שבוצעה',dueAt:now-86400000,status:'done',remind:false,alarmState:'none'}],undo=null;
- const cats={work:{name:'עבודה',emoji:'💼'},home:{name:'בית ומשפחה',emoji:'🏡'},study:{name:'לימודים',emoji:'📚'},personal:{name:'אישי',emoji:'🙋'},other:{name:'כללי',emoji:'🗂️'}};
+ const cats={work:{name:'עבודה',emoji:'💼'},home:{name:'בית ומשפחה',emoji:'🏡'},study:{name:'לימודים',emoji:'📚'},personal:{name:'אישי',emoji:'🙋'},other:{name:'אחר',emoji:'🗂️'}};
  window.cleanFeedback=[];
  window.MindDropNative={
  categories:()=>JSON.stringify(cats),
@@ -150,7 +150,7 @@ await cleanPage.locator('nav button[data-screen=overview]').click();await cleanP
 await cleanPage.getByRole('button',{name:'מחק קטגוריה גינה'}).click();assert.match(await cleanPage.locator('#categoryDeleteDescription').textContent(),/2 המשימות/);
 await cleanPage.locator('#cancelCategoryDelete').click();assert.match(await cleanPage.locator('#categoryList').textContent(),/גינה/);
 await cleanPage.getByRole('button',{name:'מחק קטגוריה גינה'}).click();await cleanPage.locator('#confirmCategoryDelete').click();
-assert.equal(await cleanPage.locator('.category-list-row').filter({hasText:'גינה'}).count(),0);assert.equal(await cleanPage.getByRole('button',{name:'מחק קטגוריה כללי'}).count(),0);
+assert.equal(await cleanPage.locator('.category-list-row').filter({hasText:'גינה'}).count(),0);assert.equal(await cleanPage.getByRole('button',{name:'מחק קטגוריה אחר'}).count(),0);
 const after=await cleanPage.evaluate(()=>JSON.parse(window.MindDropNative.tasks()));
 for(const id of ['c1','c2']){const before=initial.find(t=>t.id===id),task=after.find(t=>t.id===id);assert.deepEqual({...task,category:before.category},before);assert.equal(task.category,'other')}
 assert.equal(after.length,initial.length);await cleanPage.locator('#closeCategories').click();
@@ -231,5 +231,26 @@ await bulkPage.getByRole("button",{name:"קבע שעות חסרות ל-12:00",ex
 assert.equal(await bulkPage.locator(".bubble.task").count(),0);if(shot)await bulkPage.screenshot({path:path.join(shot,"minddrop-bulk-sos.png")});
 await bulkPage.getByRole("button",{name:"אישור ושמירת 3 משימות",exact:true}).click();await idle(bulkPage);assert.equal(await bulkPage.locator(".bubble.task").count(),3);assert.equal(await bulkPage.locator(".bubble.task .sos-badge").count(),2);
 await bulkPage.locator('nav button[data-screen="timeline"]').click();assert.equal(await bulkPage.locator(".task-row .sos-badge").count(),2);assert.deepEqual(bulkErrors,[]);await bulkPage.close();
+// Quick save through the real composer and mocked Android bridge: no dialogue or review.
+await page.locator('nav button[data-screen="chat"]').click();
+const quickBefore=await page.evaluate(()=>JSON.parse(window.MindDropNative.tasks()).length);
+await send('שמירה מהירה למחר:\n10:30 - לקנות ספר\n1530 - לשלוח מייל\nלקנות לחם');
+assert.equal(await page.locator('.draft-panel').count(),0);
+assert.match(await page.locator('.bubble.bot').last().textContent(),/שמירה מהירה: נשמרו 3 מתוך 3 משימות. 2 צלצולים תוזמנו/);
+const quickRows=await page.evaluate(()=>JSON.parse(window.MindDropNative.tasks()).slice(-3));
+assert.equal(await page.evaluate(()=>JSON.parse(window.MindDropNative.tasks()).length),quickBefore+3);
+assert.ok(quickRows.every(t=>t.category==='other'&&t.priority==='important'&&t.details===t.title));
+assert.deepEqual(quickRows.map(t=>t.remind),[true,true,false]);
+await send('שמירה מהירה:\n10:00 - משימה תקינה\n31.2.2027 - משימה שגויה');
+assert.match(await page.locator('.bubble.bot').last().textContent(),/שום משימה מהרשימה לא נשמרה/);
+assert.equal(await page.evaluate(()=>JSON.parse(window.MindDropNative.tasks()).length),quickBefore+3);
+await send('תזכיר לי מחר להכין שיעור');
+const oldDraft=await page.locator('.draft-panel').innerText();
+await send('שמירה מהירה: מחר 12:00 - לקרוא ספר');
+assert.equal(await page.locator('.draft-panel').innerText(),oldDraft);
+assert.match(await page.locator('.bubble.bot').last().textContent(),/הטיוטה הקודמת נשארה ללא שינוי/);
+assert.equal(await page.evaluate(()=>JSON.parse(window.MindDropNative.tasks()).length),quickBefore+4);
+await send('בטל');
+assert.deepEqual(errors,[]);
 await browser.close();console.log('UI smoke passed: chat intent, follow-up, task creation, safe layout, reduced keyboard height, 320px editor, category overview, timeline, dark mode.');
 })().catch(e=>{console.error(e);process.exit(1)});
