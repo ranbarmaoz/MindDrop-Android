@@ -276,3 +276,8 @@ html[data-theme=dark] .sos-field{color:#FF9EAC!important}
 @media(max-height:530px){.chat-help{height:35px;width:30px;flex-basis:30px}.chat-tip{margin-block:5px}}
 
 .draft-panel[data-phase="captureChoice"]{width:100%;max-width:100%}.draft-actions .capture-classify{flex:1 0 100%;font-weight:750;font-size:14px;min-height:46px}
+
+/* Compact update discovery without blocking the chat or native alarms. */
+.update-banner{flex-shrink:0;min-height:42px;padding:8px 13px;display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--accent-soft);color:var(--accent-ink);border-bottom:1px solid var(--line);font-size:13px;text-align:right}
+.update-banner strong{flex:1;overflow-wrap:anywhere}.update-banner span:last-child{font-size:11px;white-space:nowrap}.update-banner.hidden{display:none}
+@media(max-height:530px){.update-banner{display:none}}

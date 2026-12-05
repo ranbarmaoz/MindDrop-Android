@@ -42,6 +42,11 @@ jobs:
           mkdir -p /tmp/alarm-policy
           javac -d /tmp/alarm-policy app/src/main/java/com/minddrop/reminder/AlarmPolicy.java app/src/main/java/com/minddrop/reminder/AlarmAudioPolicy.java tests/java/AlarmPolicyTest.java
           java -cp /tmp/alarm-policy com.minddrop.reminder.AlarmPolicyTest
+      - name: Verify signed update download integrity policy
+        run: |
+          mkdir -p /tmp/update-policy
+          javac -d /tmp/update-policy app/src/main/java/com/minddrop/reminder/UpdatePackage.java tests/java/UpdatePackageTest.java
+          java -cp /tmp/update-policy com.minddrop.reminder.UpdatePackageTest
       - name: Compile Android app
         run: gradle --no-daemon :app:assembleDebug
       - uses: actions/upload-artifact@v4

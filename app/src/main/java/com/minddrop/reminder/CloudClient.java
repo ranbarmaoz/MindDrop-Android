@@ -30,6 +30,7 @@ final class CloudClient {
  private volatile boolean busy=false,syncing=false;
  private volatile String notice="",syncStatus="טרם בוצע גיבוי";
  private volatile JSONObject latest;
+ private long lastUpdateCheck;
  private static final String VAULT="minddrop_cloud_v1",ALIAS="minddrop_session_v1";
  CloudClient(Activity a,Runnable changed){
   activity=a;this.changed=changed;
@@ -124,7 +125,7 @@ final class CloudClient {
    JSONObject response=new JSONObject(request("POST",signup?"/auth/v1/signup":"/auth/v1/token?grant_type=password",body("email",address,"password",password),null,null));
    if(signup&&!response.has("access_token")){notice="אם הכתובת מאושרת, נשלח קישור אימות למייל. לאחר אימות חזור והתחבר.";}
    else{
-    JSONObject s=parseSession(response);saveSession(s);session=s;notice="התחברת בהצלחה";latest=null;
+    JSONObject s=parseSession(response);saveSession(s);session=s;notice="התחברת בהצלחה";latest=null;lastUpdateCheck=0;
     activity.runOnUiThread(()->{try{TaskStore.switchScope(activity,uid(s));syncStatus="מוכן לסנכרון";changed.run();activity.getWindow().getDecorView().postDelayed(()->{sync();checkUpdate(false);},250);}catch(Exception e){notice="לא ניתן להחליף חשבון";changed.run();}});
    }
   }catch(Exception e){notice=error(e);}finally{busy=false;notifyUI();}});
@@ -132,7 +133,7 @@ final class CloudClient {
  void logout(){
   if(busy)return;busy=true;notice="מתנתק...";notifyUI();
   worker.execute(()->{JSONObject s=session;
-   try{saveSession(null);session=null;latest=null;syncStatus="טרם בוצע גיבוי";notice="התנתקת. משימות החשבון נשמרו במכשיר, והצלצולים שלו הושהו.";
+   try{saveSession(null);session=null;latest=null;lastUpdateCheck=0;syncStatus="טרם בוצע גיבוי";notice="התנתקת. משימות החשבון נשמרו במכשיר, והצלצולים שלו הושהו.";
     activity.runOnUiThread(()->{TaskStore.switchScope(activity,"guest");changed.run();});
     if(s!=null)try{request("POST","/auth/v1/logout?scope=local",null,s.optString("access"),null);}catch(Exception ignored){}
    }catch(Exception e){notice="ההתנתקות נכשלה. נסה שוב.";}finally{busy=false;notifyUI();}
@@ -168,33 +169,68 @@ final class CloudClient {
  private long code(PackageInfo p){return Build.VERSION.SDK_INT>=28?p.getLongVersionCode():p.versionCode;}
  private PackageInfo installed(){try{return activity.getPackageManager().getPackageInfo(activity.getPackageName(),Build.VERSION.SDK_INT>=28?PackageManager.GET_SIGNING_CERTIFICATES:PackageManager.GET_SIGNATURES);}catch(Exception e){throw new IllegalStateException(e);}}
  private String versionName(){return installed().versionName;}
+ private boolean validRelease(JSONObject candidate,long installedCode){
+  return candidate!=null&&UpdatePackage.valid(candidate.optInt("version_code"),installedCode,candidate.optLong("size_bytes"),candidate.optString("sha256"),candidate.optString("object_path"));
+ }
  synchronized void checkUpdate(boolean manual){
   if(session==null){if(manual){notice="כדי לבדוק ולהוריד עדכונים, יש להתחבר לחשבון.";notifyUI();}return;}
-  if(busy)return;busy=true;if(manual)notice="בודק עדכונים...";notifyUI();
+  if(busy)return;
+  long now=android.os.SystemClock.elapsedRealtime();
+  if(!manual&&lastUpdateCheck!=0&&now-lastUpdateCheck<15*60_000L)return;
+  lastUpdateCheck=now;busy=true;if(manual)notice="בודק עדכונים...";notifyUI();
   worker.execute(()->{try{
-   JSONObject s=validSession();JSONArray list=new JSONArray(request("GET","/rest/v1/minddrop_releases?select=version_code,version_name,notes,sha256,size_bytes&order=version_code.desc&limit=1",null,s.getString("access"),null));
-   JSONObject candidate=list.optJSONObject(0);latest=candidate!=null&&candidate.optLong("version_code")>code(installed())?candidate:null;
+   JSONObject s=validSession();
+   JSONArray list=new JSONArray(request("GET","/rest/v1/minddrop_updates?select=version_code,version_name,notes,sha256,size_bytes,object_path&order=version_code.desc&limit=1",null,s.getString("access"),null));
+   JSONObject candidate=list.optJSONObject(0);long current=code(installed());
+   if(candidate!=null&&candidate.optLong("version_code")>current&&!validRelease(candidate,current))throw new SecurityException("Invalid release metadata");
+   latest=validRelease(candidate,current)?candidate:null;
    if(manual)notice=latest==null?"יש לך את הגרסה העדכנית ביותר.":"נמצא עדכון חדש.";
-  }catch(Exception e){if(manual)notice=error(e);}finally{busy=false;notifyUI();}});
+  }catch(Exception e){lastUpdateCheck=0;if(manual)notice=e instanceof SecurityException?"פרטי העדכון אינם תקינים.":error(e);}finally{busy=false;notifyUI();}});
  }
- void downloadUpdate(){
+ synchronized void downloadUpdate(){
   JSONObject expected=latest;if(busy||expected==null||session==null)return;
-  if(!activity.getPackageManager().canRequestPackageInstalls()){notice="יש לאפשר ל-MindDrop התקנת עדכונים. לאחר מכן חזור ולחץ על הורדה.";notifyUI();activity.runOnUiThread(()->activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+activity.getPackageName()))));return;}
-  busy=true;notice="מוריד ומאמת את העדכון...";notifyUI();
-  worker.execute(()->{try{
-   JSONObject s=validSession();int v=expected.getInt("version_code");
-   JSONArray data=new JSONArray(request("GET","/rest/v1/minddrop_releases?select=apk_base64&version_code=eq."+v,null,s.getString("access"),null));
-   byte[] apk=Base64.decode(data.getJSONObject(0).getString("apk_base64"),Base64.DEFAULT);
-   if(apk.length!=expected.getInt("size_bytes")||!hex(MessageDigest.getInstance("SHA-256").digest(apk)).equals(expected.getString("sha256")))throw new SecurityException("Integrity");
-   File dir=new File(activity.getCacheDir(),"updates");if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("Cache");File file=new File(dir,"MindDrop.apk");
-   try(FileOutputStream out=new FileOutputStream(file)){out.write(apk);}
-   int flags=Build.VERSION.SDK_INT>=28?PackageManager.GET_SIGNING_CERTIFICATES:PackageManager.GET_SIGNATURES;
-   PackageInfo candidate=activity.getPackageManager().getPackageArchiveInfo(file.getAbsolutePath(),flags),current=installed();
-   if(candidate==null||!activity.getPackageName().equals(candidate.packageName)||code(candidate)!=v||code(candidate)<=code(current)||!signers(candidate).equals(signers(current))){file.delete();throw new SecurityException("Signature");}
-   activity.runOnUiThread(()->{try{Uri uri=Uri.parse("content://"+activity.getPackageName()+".updates/MindDrop.apk");
-    Intent install=new Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);activity.startActivity(install);notice="קובץ העדכון אומת. אשר את ההתקנה.";
-   }catch(Exception e){notice="לא ניתן לפתוח את מתקין האנדרואיד.";}changed.run();});
-  }catch(Exception e){notice=e instanceof SecurityException?"העדכון לא עבר את בדיקת האבטחה ולא הותקן.":error(e);}finally{busy=false;notifyUI();}});
+  if(!activity.getPackageManager().canRequestPackageInstalls()){notice="יש לאפשר ל-MindDrop התקנת עדכונים. לאחר מכן חזור ולחץ על הורדה.";notifyUI();activity.runOnUiThread(()->{try{activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+activity.getPackageName())));}catch(Exception e){notice="אפשר התקנת יישומים ממקור זה בהגדרות אנדרואיד.";changed.run();}});return;}
+  busy=true;notice="מתחיל בהורדת העדכון...";notifyUI();
+  worker.execute(()->{
+   File partial=null;
+   try{
+    JSONObject s=validSession();
+    PackageInfo current=installed();
+    if(!validRelease(expected,code(current)))throw new SecurityException("Invalid release metadata");
+    int version=expected.getInt("version_code");long size=expected.getLong("size_bytes");
+    File dir=new File(activity.getCacheDir(),"updates");if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("Cache");
+    partial=new File(dir,"MindDrop.apk.part");File file=new File(dir,"MindDrop.apk");
+    // The path is strictly derived from the version and hash, and never redirects credentials.
+    HttpsURLConnection connection=(HttpsURLConnection)new URL(url+"/storage/v1/object/authenticated/"+UpdatePackage.BUCKET+"/"+expected.getString("object_path")).openConnection();
+    connection.setInstanceFollowRedirects(false);connection.setConnectTimeout(12000);connection.setReadTimeout(45000);
+    connection.setRequestProperty("apikey",key);connection.setRequestProperty("Authorization","Bearer "+s.getString("access"));
+    connection.setRequestProperty("Accept-Encoding","identity");
+    try{
+     int status=connection.getResponseCode();if(status!=200)throw new ApiError(status,"");
+     long length=connection.getContentLengthLong();if(length>=0&&length!=size)throw new SecurityException("Unexpected content length");
+     try(InputStream in=connection.getInputStream();FileOutputStream out=new FileOutputStream(partial)){
+      UpdatePackage.copyVerified(in,out,size,expected.getString("sha256"),pct->{notice="מוריד עדכון... "+pct+"%";notifyUI();});
+     }
+    }finally{connection.disconnect();}
+    notice="בודק את חתימת העדכון...";notifyUI();
+    int flags=Build.VERSION.SDK_INT>=28?PackageManager.GET_SIGNING_CERTIFICATES:PackageManager.GET_SIGNATURES;
+    // PackageManager may require an .apk extension to parse the archive.
+    File verified=new File(dir,"verified-download.apk");
+    if(verified.exists()&&!verified.delete())throw new IOException("Cache");
+    if(!partial.renameTo(verified))throw new IOException("Cache");
+    partial=verified;
+    PackageInfo candidate=activity.getPackageManager().getPackageArchiveInfo(verified.getAbsolutePath(),flags);
+    if(candidate==null||!activity.getPackageName().equals(candidate.packageName)||code(candidate)!=version||code(candidate)<=code(current)||!signers(candidate).equals(signers(current)))throw new SecurityException("Signature");
+    if(file.exists()&&!file.delete())throw new IOException("Cache");
+    if(!verified.renameTo(file))throw new IOException("Cache");partial=null;
+    activity.runOnUiThread(()->{try{
+     Uri uri=Uri.parse("content://"+activity.getPackageName()+".updates/MindDrop.apk");
+     Intent install=new Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+     activity.startActivity(install);notice="קובץ העדכון אומת. אשר את ההתקנה באנדרואיד.";
+    }catch(Exception e){notice="לא ניתן לפתוח את מתקין האנדרואיד. נסה שוב.";}changed.run();});
+   }catch(Exception e){notice=e instanceof SecurityException?"העדכון לא עבר את בדיקת האבטחה ולא הותקן.":error(e);}
+   finally{if(partial!=null)partial.delete();busy=false;notifyUI();}
+  });
  }
  private static Set<String> signers(PackageInfo p)throws Exception{android.content.pm.Signature[] a=Build.VERSION.SDK_INT>=28?p.signingInfo.getApkContentsSigners():p.signatures;Set<String> out=new HashSet<>();if(a==null||a.length==0)throw new SecurityException("No signature");for(android.content.pm.Signature s:a)out.add(hex(MessageDigest.getInstance("SHA-256").digest(s.toByteArray())));return out;}
  private static String hex(byte[] b){StringBuilder s=new StringBuilder();for(byte x:b)s.append(String.format(Locale.ROOT,"%02x",x&255));return s.toString();}

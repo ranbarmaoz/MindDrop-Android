@@ -9,7 +9,7 @@ let categoryKey="",categoryDelete=null,moveTarget=null,doneTarget=null;
 
 const priorities={urgent:"דחוף וחשוב",important:"חשוב אבל לא דחוף",low:"לא קריטי"};
 const statusNames={muted:"מושתק במצב שקט",scheduled:"צלצול מתוזמן",ringing:"מצלצל כעת",stopped:"הצלצול נעצר",cancelled:"התזכורת בוטלה",permission:"נדרשת הרשאה להפעלת צלצול",failed:"הצלצול לא תוזמן",missed:"מועד הצלצול חלף",none:"לא הוגדר צלצול"};
-function getCloud(){try{return native?.accountState?JSON.parse(native.accountState()):{scope:"guest",signedIn:false,version:"3.9",guestCount:0}}catch{return {scope:"guest",signedIn:false,version:"3.9",guestCount:0}}}
+function getCloud(){try{return native?.accountState?JSON.parse(native.accountState()):{scope:"guest",signedIn:false,version:"3.9.1",guestCount:0}}catch{return {scope:"guest",signedIn:false,version:"3.9.1",guestCount:0}}}
 let cloud=getCloud(),scope=cloud.scope||"guest",importPending=false;
 const scoped=(key,who=scope)=>who==="guest"?key:who+"."+key;
 const safe=(key,def,who=scope)=>{try{return JSON.parse(localStorage.getItem(scoped(key,who))||"null")??def}catch{return def}};
@@ -486,12 +486,15 @@ function renderCloud(){
  $("importLocal").classList.toggle("hidden",!signed||!cloud.guestCount);
  $("signedOut").classList.toggle("hidden",signed);$("signedIn").classList.toggle("hidden",!signed);
  $("signedInEmail").textContent=cloud.email||"";$("syncDetail").textContent=cloud.syncStatus||"";
- $("installedVersion").textContent=cloud.version||"3.9";
+ $("installedVersion").textContent=cloud.version||"3.9.1";
  $("accountNotice").textContent=cloud.notice||"";$("cloudNotice").textContent=cloud.notice||"";
  $("loginButton").disabled=!!cloud.busy||!native?.accountLogin;$("signupButton").disabled=$("loginButton").disabled;
  $("logoutButton").disabled=!!cloud.busy;$("checkUpdates").disabled=!!cloud.busy||!native?.checkUpdates;
  $("downloadUpdate").classList.toggle("hidden",!cloud.update);$("downloadUpdate").disabled=!!cloud.busy;
- $("updateInfo").textContent=cloud.update?"גרסה "+cloud.update.version_name+" זמינה. "+(cloud.update.notes||""):"בדוק אם קיימת גרסה חדשה.";
+ $("updateBanner").classList.toggle("hidden",!cloud.update);
+ $("updateBannerLabel").textContent=cloud.update?"גרסה "+cloud.update.version_name+" זמינה":"";
+ $("updateBanner").disabled=!!cloud.busy;
+ $("updateInfo").textContent=cloud.update?"גרסה "+cloud.update.version_name+" זמינה. "+(cloud.update.notes||""):signed?"בדיקה אוטומטית בפתיחה. אפשר גם לבדוק ידנית.":"התחבר לחשבון כדי לקבל עדכונים.";
 }
 function showImport(){if(!$("importDialog").open){$("importDescription").textContent="יש "+cloud.guestCount+" משימות מקומיות. להעביר אותן לחשבון "+cloud.email+"?";$("importDialog").showModal()}}
 window.cloudChanged=()=>{
@@ -537,7 +540,7 @@ $("importLocal").onclick=showImport;$("skipImport").onclick=()=>$("importDialog"
 $("confirmImport").onclick=()=>{importPending=true;$("importDialog").close();native?.importGuest()};
 $("logoutButton").onclick=()=>$("logoutDialog").showModal();$("cancelLogout").onclick=()=>$("logoutDialog").close();
 $("confirmLogout").onclick=()=>{$("logoutDialog").close();native?.accountLogout()};
-$("checkUpdates").onclick=()=>native?.checkUpdates();$("downloadUpdate").onclick=()=>native?.downloadUpdate();
+$("updateBanner").onclick=()=>{showSetup();$("updateInfo").scrollIntoView({block:"center"});};$("checkUpdates").onclick=()=>native?.checkUpdates();$("downloadUpdate").onclick=()=>native?.downloadUpdate();
 document.querySelectorAll("[data-ai-pref]").forEach(b=>b.onclick=()=>{aiPreference=b.dataset.aiPref;persist("minddrop.aiPreference",aiPreference);renderAi()});
 $("quietToggle").onclick=toggleQuiet;$("quietSettings").onclick=toggleQuiet;
 $("aiToggle").onclick=()=>{

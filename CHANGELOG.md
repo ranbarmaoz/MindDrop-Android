@@ -2,6 +2,11 @@
 
 This records the application milestones rather than an exhaustive commit list. Versions are beta releases or development milestones; a source milestone does not imply public APK distribution or physical device certification.
 
+## 3.9.1-beta.1 - 2026-12-05
+- Retain all 3.9 capture-choice, Hebrew parsing and mandatory-alarm behavior.
+- Add a private Storage-backed APK update channel for packages up to 50 MB, with a concise in-app update banner, download progress, streaming SHA-256 verification and matching application ID, version and signing certificate enforcement.
+- Keep the legacy Base64 release table unchanged so older clients never see unsupported packages. One manual bootstrap installation is required. On-device validation of the new channel remains necessary.
+
 ## 3.9-beta.1 - 2026-12-05
 - Recognize scheduled tasks and task lists without a trigger phrase. Always offer quick save or detailed classification before writing.
 - Quick save defaults to Other and Important/not urgent. Both capture paths require a future alarm. Missing hours default to noon or the next available hour today; elapsed implicit times propose tomorrow, while explicitly elapsed dates require editing before save.

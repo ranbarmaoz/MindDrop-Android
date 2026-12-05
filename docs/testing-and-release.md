@@ -53,4 +53,4 @@ Never treat manufacturer battery settings, Do Not Disturb, system volume, force-
 - [ ] Publish release notes and a validated artifact only when packaging/distribution is ready.
 - [ ] Retain the previous verified build and a recovery plan.
 
-Do not replace an installed signed APK with an arbitrary CI debug artifact. The in-app update table currently limits APK size to 5 MB and cannot distribute the larger current build without a redesigned delivery layer.
+Do not replace an installed signed APK with an arbitrary CI debug artifact. The legacy in-app update table remains capped at 5 MB; version 3.9.1 introduces the private Storage-backed channel (50 MB maximum). Verify oversized/truncated/modified downloads, signature mismatch, signed-in access, progress, install approval and preservation of local data before relying on upgrades. An installed version older than 3.9.1 requires a manual bootstrap APK.
