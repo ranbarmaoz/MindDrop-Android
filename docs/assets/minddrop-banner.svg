@@ -1,9 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" role="img" aria-labelledby="title desc">
   <title id="title">MindDrop — Less on your mind. More in your life.</title>
-  <desc id="desc">MindDrop identity with a violet droplet and softly illuminated orbit rings.</desc>
+  <desc id="desc">MindDrop identity with an interlocking lavender and mint puzzle and a check mark.</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#11172a"/><stop offset=".6" stop-color="#242043"/><stop offset="1" stop-color="#43316e"/></linearGradient>
-    <linearGradient id="mark" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#c5b5ff"/><stop offset="1" stop-color="#7455e8"/></linearGradient>
     <radialGradient id="glow"><stop stop-color="#ad8cff" stop-opacity=".28"/><stop offset="1" stop-color="#ad8cff" stop-opacity="0"/></radialGradient>
   </defs>
   <rect width="1200" height="320" rx="28" fill="url(#bg)"/>
@@ -11,9 +10,14 @@
   <g fill="none" stroke="#a494e5" stroke-opacity=".19">
     <circle cx="974" cy="160" r="140"/><circle cx="974" cy="160" r="110"/><circle cx="974" cy="160" r="177" stroke-dasharray="3 9"/>
   </g>
-  <rect x="899" y="85" width="150" height="150" rx="43" fill="url(#mark)"/>
-  <path d="M974 110C951 146 932 163 932 183a42 42 0 0084 0c0-20-19-37-42-73Z" fill="#fff"/>
-  <path d="M952 183c0 12 7 20 18 22" fill="none" stroke="#9c85f3" stroke-width="5" stroke-linecap="round"/>
+  <g transform="translate(899 85) scale(1.07142857)">
+    <rect width="140" height="140" rx="32" fill="#1D1931"/>
+    <path d="M30 30H70V43C84 35 84 59 70 51V70H55C63 84 39 84 47 70H30Z" fill="#9D8EEF" stroke="#1D1931" stroke-width="2.8" stroke-linejoin="round"/>
+    <path d="M70 30H110V70H94C102 56 78 56 86 70H70V51C84 59 84 35 70 43Z" fill="#C4B8FF" stroke="#1D1931" stroke-width="2.8" stroke-linejoin="round"/>
+    <path d="M30 70H47C39 84 63 84 55 70H70V86C56 78 56 102 70 94V110H30Z" fill="#C4B8FF" stroke="#1D1931" stroke-width="2.8" stroke-linejoin="round"/>
+    <path d="M70 70H86C78 56 102 56 94 70H110V110H70V94C56 102 56 78 70 86Z" fill="#77E5BB" stroke="#1D1931" stroke-width="2.8" stroke-linejoin="round"/>
+    <path d="M81 87L89 95L102 82" fill="none" stroke="#1D1931" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
   <g font-family="Arial,Helvetica,sans-serif">
     <text x="72" y="82" font-size="17" font-weight="bold" letter-spacing="4" fill="#c1b2ff">NATIVE ANDROID · LOCAL FIRST</text>
     <text x="72" y="167" font-size="86" font-weight="bold" letter-spacing="-4" fill="#fff">minddrop</text>

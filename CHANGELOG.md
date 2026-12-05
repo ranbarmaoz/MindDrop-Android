@@ -2,6 +2,10 @@
 
 This records the application milestones rather than an exhaustive commit list. Versions are beta releases or development milestones; a source milestone does not imply public APK distribution or physical device certification.
 
+## 3.9.2-beta.1 - 2026-12-05
+- Introduce the completed four-piece puzzle brand with lavender, mint and a check mark. Apply it to the in-app header, native adaptive launcher icon and repository artwork.
+- Preserve the existing application ID, account data, reminders and signed update channel.
+
 ## 3.9.1-beta.1 - 2026-12-05
 - Retain all 3.9 capture-choice, Hebrew parsing and mandatory-alarm behavior.
 - Add a private Storage-backed APK update channel for packages up to 50 MB, with a concise in-app update banner, download progress, streaming SHA-256 verification and matching application ID, version and signing certificate enforcement.

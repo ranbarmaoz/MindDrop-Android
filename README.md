@@ -6,7 +6,7 @@
   **A local-first, Hebrew-first Android reminder and task organizer.**
 
   [![Android CI](https://github.com/ranbarmaoz/MindDrop-Android/actions/workflows/android.yml/badge.svg?branch=main)](https://github.com/ranbarmaoz/MindDrop-Android/actions/workflows/android.yml)
-  ![Version](https://img.shields.io/badge/version-3.9.1--beta.1-7864D8)
+  ![Version](https://img.shields.io/badge/version-3.9.2--beta.1-7864D8)
   ![Android](https://img.shields.io/badge/Android-8.1%2B-3DDC84?logo=android&logoColor=white)
   ![Java](https://img.shields.io/badge/Java-17-ED8B00)
   ![Kotlin](https://img.shields.io/badge/Kotlin-2.3.21-7F52FF?logo=kotlin&logoColor=white)
