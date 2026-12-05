@@ -6,7 +6,7 @@
   **A local-first, Hebrew-first Android reminder and task organizer.**
 
   [![Android CI](https://github.com/ranbarmaoz/MindDrop-Android/actions/workflows/android.yml/badge.svg?branch=main)](https://github.com/ranbarmaoz/MindDrop-Android/actions/workflows/android.yml)
-  ![Version](https://img.shields.io/badge/version-3.8--beta.1-7864D8)
+  ![Version](https://img.shields.io/badge/version-3.9--beta.1-7864D8)
   ![Android](https://img.shields.io/badge/Android-8.1%2B-3DDC84?logo=android&logoColor=white)
   ![Java](https://img.shields.io/badge/Java-17-ED8B00)
   ![Kotlin](https://img.shields.io/badge/Kotlin-2.3.21-7F52FF?logo=kotlin&logoColor=white)
@@ -17,7 +17,7 @@
 
 ## Overview
 
-MindDrop turns a quick message into an actionable reminder. Instead of asking users to fill out a form first, it accepts natural Hebrew, clarifies missing information, and presents a review before making changes unless you explicitly choose quick save (שמירה מהירה). A native Android alarm layer handles scheduled reminders independently of the conversation, with a local task organizer for everything that does not need an alarm.
+MindDrop turns a quick message into an actionable reminder. Instead of asking users to fill out a form first, it accepts natural Hebrew, clarifies missing information, and offers a choice of quick save with default classification or a detailed review before saving. Recognized reminder requests always include an alarm; absent times receive a proposed default, and elapsed explicit dates require correction. A native Android alarm layer handles scheduled reminders independently of the conversation, with a local task organizer for everything that does not need an alarm.
 
 The project is designed around three principles:
 
@@ -29,7 +29,7 @@ The project is designed around three principles:
 
 | Area | Capabilities |
 | :--- | :--- |
-| Conversational capture | Hebrew RTL chat, speech handoff, relative and absolute dates, batches of up to 50 tasks, clarification and review before save, explicit quick-save command (שמירה מהירה) |
+| Conversational capture | Hebrew RTL chat, speech handoff, relative and absolute dates, batches of up to 50 tasks, clarification and review before save, automatic capture with quick-save or classification choice |
 | Native reminders | Exact alarm scheduling, recovery path, lock-screen presentation, notifications, sound, snooze and acknowledgement |
 | Task organization | Chronological timeline, bird's-eye overview, work/home contexts, three priorities, custom emoji categories and safe category deletion |
 | Cleanup | Guided review of overdue or undated tasks; confirmation for completion and deletion; recent-action undo |

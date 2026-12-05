@@ -49,6 +49,23 @@ function metadataQuestion(s,i){const e=s.items[i],intro=(s.items.length>1?"מש�
 function state(expected=null,collecting=false,shared=""){return {type:"session",expected,collecting,shared,items:[],editing:null,phase:"collect",countMismatch:false}}
 function migrate(p){if(!p)return null;if(p.type==="session")return JSON.parse(JSON.stringify(p));return {...state(1,false),items:[{raw:p.title||"",pending:p}]}}
 function result(s,text){return {kind:"reply",pending:s,text}}
+function capture(items,now=new Date()){
+ if(!Array.isArray(items)||!items.length||items.length>MAX||items.some(e=>!e.task?.remind||!Number.isFinite(e.task.dueAt)))return result(null,"לא ניתן לקבוע תזכורת בלי מועד תקין וצלצול.");
+ const s=state(items.length,false);s.phase="captureChoice";s.requireAlarm=true;s.batch=items.length>1;
+ s.items=items.map(e=>({...e,task:{...e.task,remind:true},meta:{...e.meta}}));
+ return result(s,"זיהיתי "+items.length+" "+(items.length===1?"משימה":"משימות")+". איך תרצה לשמור?");
+}
+function captureDecision(s,text,now){
+ if(/^(?:שמירה מהירה|תזכורת מהירה|שמור מהר|שמור מיד)$/.test(text)){
+  if(s.items.some(e=>!e.task?.remind||!Number.isFinite(e.task.dueAt)||e.task.dueAt<=+now))return result(s,"אחד המועדים כבר עבר או אינו תקין. ערוך אותו לפני שמירה כדי שלכל משימה יהיה צלצול עתידי.");
+  return {kind:"commit",fastCapture:true,pending:s,items:s.items.map(e=>({task:e.task,tentative:false}))};
+ }
+ if(/^(?:מיון והתאמה|מיון|מיין והתאם|סיווג מפורט)$/.test(text)){
+  for(const e of s.items){const t=e.task;if(!t)continue;const guess=P.classify(t.title+" "+t.details,true);t.category=e.meta?.category||guess.category;t.priority=e.meta?.priority||guess.priority;}
+  return next(s,now,"נעבור על הסיווגים והפרטים. ");
+ }
+ return result(s,"בחר ״שמירה מהירה״ או ״מיון והתאמה״. עדיין לא נשמר דבר.");
+}
 function parseList(raw,now){
  const lines=raw.trim().split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
  const numbered=lines.map((line,i)=>({line,i,m:line.match(/^(\d{1,2})[.)]\s+(.+)$/)})).filter(v=>v.m);
@@ -141,11 +158,12 @@ function batchResolve(s,now,command){
  return next(s,now,count?"עודכנו "+count+" משימות. ":"לא נמצא מועד מתאים לעדכון אוטומטי. ");
 }
 function editBatch(s,index,fields,now=new Date()){
- s=migrate(s);if(!s||!isBatch(s)||s.collecting||s.phase==="count"||!s.items[index])return result(s,"לא ניתן לערוך את הטיוטה כרגע.");
+ s=migrate(s);if(!s||(!isBatch(s)&&!s.requireAlarm)||s.collecting||s.phase==="count"||!s.items[index])return result(s,"לא ניתן לערוך את הטיוטה כרגע.");
  const title=String(fields.title||"").trim(),details=String(fields.details||"").trim()||title;
- const dueAt=fields.dueAt==null?null:Number(fields.dueAt),remind=!!fields.remind;
+ const dueAt=fields.dueAt==null?null:Number(fields.dueAt),remind=s.requireAlarm||!!fields.remind;
  if(!title||title.length>1000||details.length>2000||!categories[fields.category]||!priorities[fields.priority]||(dueAt!==null&&!Number.isFinite(dueAt))||(remind&&(!dueAt||dueAt<=+now)))throw Error("יש לבחור כותרת ומועד עתידי לצלצול.");
  s.items[index]={raw:title,task:{title,details,category:fields.category,priority:fields.priority,dueAt,remind,status:"open",sos:!!fields.sos},sos:!!fields.sos,meta:{category:fields.category,priority:fields.priority},autoDetails:!String(fields.details||"").trim()};
+ if(s.phase==="captureChoice")return result(s,"הטיוטה עודכנה. בחר איך לשמור.");
  return next(s,now,"הטיוטה עודכנה. ");
 }
 function firstIncomplete(s){return s.items.findIndex(e=>!e.task)}
@@ -153,6 +171,9 @@ function expire(s,now){
  for(const e of s.items){if(e.task?.remind&&e.task.dueAt<=now.getTime()){const t=e.task;e.pending={title:t.title,details:t.details,category:t.category,priority:t.priority,needsDate:true,needsTime:true,needsDetails:false,needsTitle:false};e.question="המועד עבר. באיזה תאריך ושעה להזכיר במקום?";e.past=true;delete e.task;delete e.tentative;}}
 }
 function next(s,now,prefix=""){
+ if(s.requireAlarm){
+  for(const e of s.items)if(e.task&&!e.task.remind){const t=e.task;e.pending={title:t.title,details:t.details,category:t.category,priority:t.priority,needsDate:true,needsTime:true,needsTitle:false,needsDetails:false};e.question="בחר מועד עתידי לצלצול.";delete e.task;delete e.tentative;}
+ }
  expire(s,now);
  const count=s.items.length;
  const warnings=s.warnings?.length?" "+s.warnings.join(" "):"";
@@ -177,6 +198,8 @@ function advance(raw,now=new Date(),pending=null){
  const text=P.normalize(raw).replace(/[.!?]+$/,"").trim();let s=migrate(pending);
  if(!text)return result(s,"מה תרצה שאזכיר לך?");
  if(cancel.test(text))return result(null,s?"ביטלתי את הטיוטה. לא נשמרו משימות חדשות.":"אין טיוטה פתוחה לביטול.");
+ if(s?.phase==="captureChoice")return captureDecision(s,text,now);
+ if(s?.requireAlarm&&/(?:בלי|ללא)\s+(?:צלצולים?|תזכורות?|מועד|שעון מעורר|שעה)|רק משימה/.test(text))return result(s,"במסלול הזה כל המשימות חייבות צלצול. בחר מועד עתידי או בטל את הטיוטה.");
  if(/(?:אפשר|יכול|יכולה|ניתן|איך).*(?:כמה|מספר|יותר מתזכורת אחת|הרבה|מספר רב של).*(?:תזכורות|משימות)/.test(text))return result(s,"כן. אפשר לכתוב לי כמה תזכורות בהודעה אחת, למשל רשימה ממוספרת, או לומר כמה משימות יש ולשלוח אחת אחרי השנייה. אציג סיכום לפני שמירה.");
  const chat=P.greeting(text);if(chat)return result(s,chat);
  if(s&&improvise(raw)&&!stripImprovise(raw)){s.improvise=true;return next(s,now,"אציע קטגוריה ועדיפות בעצמי. ");}
@@ -288,5 +311,5 @@ function advance(raw,now=new Date(),pending=null){
  else{e.pending=p.pending;e.question=p.question;e.past=false;}
  return next(s,now);
 }
-const api={advance,isBatch,editBatch,firstIncomplete,migrate,review:next,metadataIndex,metadataQuestion,annotate,improvise,metadata,categories,priorities,allMeta};if(typeof module!=="undefined")module.exports=api;else root.MindConversation=api;
+const api={advance,capture,isBatch,editBatch,firstIncomplete,migrate,review:next,metadataIndex,metadataQuestion,annotate,improvise,metadata,categories,priorities,allMeta};if(typeof module!=="undefined")module.exports=api;else root.MindConversation=api;
 })(typeof window!=="undefined"?window:globalThis);

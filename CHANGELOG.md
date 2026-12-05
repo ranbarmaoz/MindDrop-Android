@@ -2,6 +2,12 @@
 
 This records the application milestones rather than an exhaustive commit list. Versions are beta releases or development milestones; a source milestone does not imply public APK distribution or physical device certification.
 
+## 3.9-beta.1 - 2026-12-05
+- Recognize scheduled tasks and task lists without a trigger phrase. Always offer quick save or detailed classification before writing.
+- Quick save defaults to Other and Important/not urgent. Both capture paths require a future alarm. Missing hours default to noon or the next available hour today; elapsed implicit times propose tomorrow, while explicitly elapsed dates require editing before save.
+- Deterministic parser first, optional local model normalizes ambiguous literal Hebrew date phrases as proposals, never commits.
+- Add capture-choice regression tests for the requested examples and both alarm-enabled paths.
+
 ## 3.8-beta.1 - 2026-12-05
 - Explicit Hebrew command "שמירה מהירה" saves one or up to 50 tasks directly, offline, without AI or approval dialogue.
 - Defaults to today, category other (now displayed as אחר), important/non-urgent; missing time means no alarm. Explicit elapsed times retain their date/time but are not armed.

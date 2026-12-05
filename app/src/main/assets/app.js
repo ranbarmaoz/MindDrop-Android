@@ -9,7 +9,7 @@ let categoryKey="",categoryDelete=null,moveTarget=null,doneTarget=null;
 
 const priorities={urgent:"דחוף וחשוב",important:"חשוב אבל לא דחוף",low:"לא קריטי"};
 const statusNames={muted:"מושתק במצב שקט",scheduled:"צלצול מתוזמן",ringing:"מצלצל כעת",stopped:"הצלצול נעצר",cancelled:"התזכורת בוטלה",permission:"נדרשת הרשאה להפעלת צלצול",failed:"הצלצול לא תוזמן",missed:"מועד הצלצול חלף",none:"לא הוגדר צלצול"};
-function getCloud(){try{return native?.accountState?JSON.parse(native.accountState()):{scope:"guest",signedIn:false,version:"3.8",guestCount:0}}catch{return {scope:"guest",signedIn:false,version:"3.8",guestCount:0}}}
+function getCloud(){try{return native?.accountState?JSON.parse(native.accountState()):{scope:"guest",signedIn:false,version:"3.9",guestCount:0}}catch{return {scope:"guest",signedIn:false,version:"3.9",guestCount:0}}}
 let cloud=getCloud(),scope=cloud.scope||"guest",importPending=false;
 const scoped=(key,who=scope)=>who==="guest"?key:who+"."+key;
 const safe=(key,def,who=scope)=>{try{return JSON.parse(localStorage.getItem(scoped(key,who))||"null")??def}catch{return def}};
@@ -103,7 +103,7 @@ async function remove(id){if(native){if(native.removeAsync){await new Promise((r
 function formatted(at){if(!at)return "ללא מועד";const d=new Date(at);return d.toLocaleDateString("he-IL",{weekday:"long"})+" · "+[String(d.getDate()).padStart(2,"0"),String(d.getMonth()+1).padStart(2,"0"),d.getFullYear()].join(".")+" · "+d.toLocaleTimeString("he-IL",{hour:"2-digit",minute:"2-digit",hour12:false})}
 function detailBlock(t){const el=node("details","task-details");el.append(node("summary","","פירוט המשימה"),node("p","",t.details||"טרם הוזן פירוט למשימה הישנה."));return el}
 const tipExamples=[
- ["שמירה מהירה","המילים ׳שמירה מהירה׳ מאשרות שמירה מיידית של משימה בכל שורה, בקטגוריית אחר ובעדיפות חשוב אבל לא דחוף. ללא תאריך: היום. ללא שעה: ללא צלצול.","שמירה מהירה למחר:\n10:00 - לקרוא ספר\n1530 - לקנות חלב\nלסדר את המטבח"],
+ ["שתי דרכי שמירה","כתוב שעות או תאריכים בלי מילת מפתח. בחר שמירה מהירה עם ברירות מחדל וצלצול, או מיון והתאמה.","0830 קפה\n0930 טיול\n1745 עבודה"],
  ["קליטה מרובה","כתוב משימות בשורות נפרדות. אציג סיכום אחד, בלי לתחקר אותך.","משימות למחר:\n1. 10:00 - לשלוח מייל\n2. 12:00 - לקנות חלב\n3. לסדר את המטבח"],
  ["מועד יחסי","אפשר לקבוע צלצול בלי לחשב את השעה בעצמך.","תזכיר לי עוד 20 דקות להוציא את הכלבים"],
  ["תאריך משותף","כותרת עם תאריך חלה על כל השורות, אלא אם כתבת מועד אחר בפריט.","3 משימות למחר:\n1. 10:00 - לקרוא ספר\n2. 12:00 - לקנות חלב\n3. 17:00 - להתקשר לחבר"],
@@ -143,9 +143,9 @@ function openDraftEditor(i){
  if(aiRequest||!pending)return;const e=pending.items[i];if(!e)return;
  const t=e.task||e.pending||{};draftEditIndex=i;draftEditScope=scope;
  $("draftTitle").value=t.title||"";$("draftDetails").value=t.details||"";options($("draftCategory"),cats);options($("draftPriority"),priorities);
- $("draftCategory").value=e.meta?.category||"other";$("draftPriority").value=e.meta?.priority||"low";
+ $("draftCategory").value=e.meta?.category||t.category||"other";$("draftPriority").value=e.meta?.priority||t.priority||"important";
  let at=t.dueAt||t.exactAt||null;if(!at&&t.date&&t.time){const d=new Date(t.date);d.setHours(t.time.h,t.time.min,0,0);at=+d}
- $("draftDue").value=inputDate(at);$("draftRemind").checked=e.task?!!t.remind:!t.noAlarm;$("draftSos").checked=!!(e.sos||t.sos);
+ $("draftDue").value=inputDate(at);$("draftRemind").checked=pending.requireAlarm||(e.task?!!t.remind:!t.noAlarm);$("draftRemind").disabled=!!pending.requireAlarm;$("draftSos").checked=!!(e.sos||t.sos);
  $("draftEditError").textContent="";$("draftEditDialog").showModal();
 }
 $("chatHelp").onclick=showHelp;$("tipOpen").onclick=showHelp;$("closeChatHelp").onclick=()=>$("chatHelpDialog").close();
@@ -163,23 +163,30 @@ function renderDraft(wrap){
  const list=node("div","draft-list");
  for(const [idx,e] of s.items.entries()){
   const t=e.task||e.pending||{},row=node("div","draft-row"),top=node("div","draft-top");
-  top.append(node("span","draft-num",String(idx+1)),node("strong","",t.title||e.raw||"חסרה כותרת"),button("עריכה","draft-edit",()=>batch&&!s.collecting&&s.phase!=="count"?openDraftEditor(idx):send("ערוך משימה "+(idx+1))));
+  top.append(node("span","draft-num",String(idx+1)),node("strong","",t.title||e.raw||"חסרה כותרת"),button("עריכה","draft-edit",()=>((batch||s.requireAlarm)&&!s.collecting&&s.phase!=="count")?openDraftEditor(idx):send("ערוך משימה "+(idx+1))));
   if(e.sos||t.sos){row.classList.add("sos-task");top.insertBefore(sosBadge(),top.lastChild)}
   row.append(top,node("div","draft-time",plannedDate(e)+(e.task&&!e.task.remind?" · בלי צלצול":"")));
-  const labels=node("div","draft-tags");labels.append(node("span","",e.meta?.category?catText(e.meta.category):"קטגוריה?"),node("span","",e.meta?.priority?priorities[e.meta.priority]||"לא קריטי":"עדיפות?"));row.append(labels);
+  const labels=node("div","draft-tags");labels.append(node("span","",e.meta?.category?catText(e.meta.category):s.phase==="captureChoice"?catText(t.category):"קטגוריה?"),node("span","",e.meta?.priority?priorities[e.meta.priority]||"לא קריטי":s.phase==="captureChoice"?priorities[t.priority]:"עדיפות?"));row.append(labels);
   if(t.details&&(!batch||t.details!==t.title))row.append(node("p","draft-detail",t.details));else if(batch&&t.details)row.append(node("span","draft-time","פירוט: כמו בכותרת"));else row.append(node("div","draft-missing","חסר פירוט"));
+  if(e.dateOnly)row.append(node("div","draft-time","שעה אוטומטית · צלצול פעיל לאחר אישור"));
+  if(e.rolled)row.append(node("div","draft-time","השעה היום כבר חלפה; מוצע המועד הבא (מחר)"));
+  if(e.modelDate)row.append(node("div","draft-time","מועד שהובן מהטקסט באמצעות AI - בדוק לפני שמירה"));
   if(e.tentative)row.append(node("div","draft-time","12:00 כברירת מחדל"));
   if(e.past)row.append(node("p","draft-missing","המועד המקורי כבר עבר: "+e.raw));
   else if(e.pending?.needsDate||e.pending?.needsTime)row.append(node("p","draft-missing","יש להשלים או לתקן את המועד"));
   list.append(row)
  }
- if(batch&&!s.collecting&&s.phase!=="count"){panel.append(node("p","subtle","קטגוריות, עדיפויות ופירוט מוצעים אוטומטית. אפשר לערוך לפני השמירה."),list);}else if(s.phase==="review")panel.append(list);else{const preview=node("details","draft-preview");preview.append(node("summary","","הצגת פרטי הטיוטה"),list);panel.append(preview)}
+ if(s.phase==="captureChoice")panel.append(node("p","subtle","בשמירה מהירה: אחר, חשוב אבל לא דחוף, וצלצול לכל משימה. במיון והתאמה אפשר לבחור את הפרטים."),list);
+ else if(batch&&!s.collecting&&s.phase!=="count"){panel.append(node("p","subtle","קטגוריות, עדיפויות ופירוט מוצעים אוטומטית. אפשר לערוך לפני השמירה."),list);}else if(s.phase==="review")panel.append(list);else{const preview=node("details","draft-preview");preview.append(node("summary","","הצגת פרטי הטיוטה"),list);panel.append(preview)}
  const actions=node("div","draft-actions");
- if(s.phase==="review")actions.append(button(s.items.length===1?"אישור ושמירה":"אישור ושמירת "+s.items.length+" משימות","primary",()=>send("אישור ושמירה")));
+ if(s.phase==="captureChoice"){
+  actions.append(button("⚡ שמירה מהירה","primary",()=>send("שמירה מהירה")));
+  actions.append(button("מיון והתאמה","chip capture-classify",()=>send("מיון והתאמה")));
+ }else if(s.phase==="review")actions.append(button(s.items.length===1?"אישור ושמירה":"אישור ושמירת "+s.items.length+" משימות","primary",()=>send("אישור ושמירה")));
  else if(s.phase==="batch"){
   const canNoon=s.items.some(e=>e.pending?.date&&e.pending.needsTime&&!e.past&&!e.invalid),canNoAlarm=s.items.some(e=>e.pending?.title&&!e.pending.needsTitle&&!e.invalid);
   if(canNoon)actions.append(button("קבע שעות חסרות ל-12:00","chip",()=>send("קבע שעות חסרות ל-12:00")));
-  if(canNoAlarm)actions.append(button("בלי צלצולים לחסרות","chip",()=>send("בלי צלצולים לחסרות")));
+  if(canNoAlarm&&!s.requireAlarm)actions.append(button("בלי צלצולים לחסרות","chip",()=>send("בלי צלצולים לחסרות")));
   panel.append(node("p","draft-question","אפשר לערוך רק את המשימות שחסרות להן שעות, או לבחור פעולה משותפת כאן."));
  }
  else if(s.phase==="count")actions.append(button("אשר מספר משימות","primary",()=>send("אשר מספר משימות")));
@@ -201,7 +208,7 @@ function renderDraft(wrap){
   if(active?.question)panel.append(node("p","draft-question",active.question));
   if(p?.needsTime&&p.date)actions.append(button("לא משנה, 12:00","chip",()=>send("לא משנה")));
   if(p?.needsDetails)actions.append(button(s.items.length>1?"השתמש בכותרות כפירוט":"אין פירוט נוסף","chip",()=>send(s.items.length>1?"השתמש בכותרות כפירוט":"אין פירוט נוסף")));
-  if(p?.needsDate||p?.needsTime)actions.append(button("שמור כמשימה ללא צלצול","chip",()=>send("בלי תזכורת")));
+  if(!s.requireAlarm&&(p?.needsDate||p?.needsTime))actions.append(button("שמור כמשימה ללא צלצול","chip",()=>send("בלי תזכורת")));
  }
  if(batch&&!s.collecting&&["batch","review"].includes(s.phase)){
   const common=node("details","batch-common");common.append(node("summary","","סיווג משותף (לא חובה)"));
@@ -231,11 +238,6 @@ function send(text){text=(text||"").trim();if(!text)return;if(aiRequest){tell("�
  const at=new Date(),req={id:String(Date.now())+"-"+(++aiSequence),scope,text,at,pending:pending?JSON.parse(JSON.stringify(pending)):null,started:performance.now(),minDelay:aiEnabled?500:0,model:false};
  aiRequest=req;advanceTip();addMessage({role:"user",text});renderAi();
  try{
-  // The command itself is explicit authorization. Never send it to the model or query router.
-  const quick=MindQuickSave.parse(text,at);
-  if(quick){req.minDelay=0;finishRequest(req,()=>processResult(quick.errors
-   ?{kind:"reply",pending:req.pending,text:"שמירה מהירה לא בוצעה. שום משימה מהרשימה לא נשמרה.\n"+quick.errors.join("\n")}
-   :{kind:"quickCommit",pending:req.pending,items:quick.items}));return}
   const normalized=MindParser.normalize(text).replace(/[.!?]+$/,"").trim();
   const stated=normalized.match(/^(?:היי[, ]+)?(?:קוראים לי|שמי)\s+([א-תA-Za-z][א-תA-Za-z'״׳ -]{0,47})$/);
   const asking=/^(?:היי[, ]+)?(?:את[ה]? (?:זוכר(?:ת)?|יודע(?:ת)?) )?(?:איך קוראים לי|מה השם שלי|מה שמי)$/.test(normalized);
@@ -243,8 +245,15 @@ function send(text){text=(text||"").trim();if(!text)return;if(aiRequest){tell("�
   const prior=messages.slice(0,-1).reverse().find(m=>m.role==="bot");
   const query=/[\r\n]/.test(text)?null:MindTaskQuery.recognize(text,req.pending?null:prior?.taskQuery);
   if(query){finishRequest(req,()=>processResult({kind:"query",pending:req.pending,query}));return}
+  if(!req.pending){
+   const capture=MindQuickSave.recognize(text,at);
+   if(capture&&!(capture.recoverable&&aiEnabled&&aiState.status==="ready"&&!aiState.busy&&native?.aiAsk)){req.minDelay=0;finishRequest(req,()=>processResult(capture.errors
+    ?{kind:"reply",pending:null,text:"לא נשמרו משימות. יש לתקן את הפרטים הבאים:\n"+capture.errors.join("\n")}
+    :MindConversation.capture(capture.items,at)));return}
+   if(capture?.recoverable)req.captureError=capture.errors.join("\n");
+  }
   req.basic=MindConversation.advance(text,at,req.pending);
-  if(aiEnabled&&aiState.status==="ready"&&!aiState.busy&&native?.aiAsk&&MindAi.routeModel(text,req.pending,req.basic,aiPreference)){
+  if(aiEnabled&&aiState.status==="ready"&&!aiState.busy&&native?.aiAsk&&(req.captureError||MindAi.routeModel(text,req.pending,req.basic,aiPreference))){
    req.model=true;renderChat(true);req.timer=setTimeout(()=>fallbackAi(aiPreference==="deep"?"העיבוד מתארך. נעבור למצב מהיר.":"בוא נדייק רגע את הבקשה, כדי שלא תצטרך להמתין."),aiPreference==="deep"?120000:2200);
    native.aiAsk(req.id,MindAi.envelope(text,req.pending,messages,at),scope);return;
   }
@@ -253,6 +262,7 @@ function send(text){text=(text||"").trim();if(!text)return;if(aiRequest){tell("�
 }
 function basicForRequest(req,message){
  if(message)addMessage({role:"bot",text:message});
+ if(req.captureError){addMessage({role:"bot",text:"לא הצלחתי לזהות את המועד בוודאות. לא נשמר דבר. "+req.captureError});return}
  const fallback=req.basic||MindConversation.advance(req.text,req.at,req.pending);
  if(fallback.kind==="commit")addMessage({role:"bot",text:"כדי לשמור, אשר במפורש את הטיוטה."});
  else if(req.model&&fallback.pending&&!req.pending&&/(?:ואחר כך|ולאחר מכן|וגם|בנוסף|ול[א-ת]{3,})/.test(req.text))addMessage({role:"bot",text:"אם יש כאן כמה משימות, כתוב אותן בשורות נפרדות או ממוספרות. כך אוכל לתזמן כל אחת בלי לנחש."});
@@ -263,8 +273,8 @@ window.localAiResult=(id,encoded)=>{
  const req=aiRequest;if(!req||req.id!==id||req.scope!==scope||req.finishing)return;
  finishRequest(req,()=>{try{
   const data=JSON.parse(encoded);if(data.error)throw Error(data.error);
-  const r=MindAi.apply(data.text,req.text,req.pending,req.at);
-  if(r.kind==="commit")throw Error("Model may not save");
+  const r=MindAi.apply(data.text,req.text,req.pending,req.at,true);
+  if(r.kind==="commit"||(req.captureError&&r.pending?.phase!=="captureChoice"))throw Error("Model may not save or guess unresolved date");
   processResult(r);
  }catch(e){basicForRequest(req,"לא קיבלתי תשובה תקינה מהמודל. נמשיך במצב מהיר.")}});
 };
@@ -277,36 +287,33 @@ function processResult(parsed){try{
   addMessage({role:"bot",text:MindTaskQuery.answer(parsed.query,live,new Date()),taskQuery:parsed.query.unsupported?MindTaskQuery.validate({action:"count"}):MindTaskQuery.validate(parsed.query)});return;
  }
  if(parsed.kind==="reply"){addMessage({role:"bot",text:parsed.text});return}
- if(parsed.kind==="commit"||parsed.kind==="quickCommit"){
-  const quick=parsed.kind==="quickCommit";
+ if(parsed.kind==="commit"){
+  const quick=!!parsed.fastCapture,requireAlarm=!!parsed.pending?.requireAlarm;
+  if(requireAlarm&&parsed.items.some(e=>!e.task.remind||!e.task.dueAt||e.task.dueAt<=Date.now())){
+   if(quick){addMessage({role:"bot",text:"אחד המועדים חלף לפני השמירה. ערוך אותו ובחר שוב שמירה מהירה."});return}
+   processResult(MindConversation.review(parsed.pending,new Date(),"אחד המועדים חלף לפני השמירה. "));return;
+  }
   if(!quick&&parsed.items.some(e=>e.task.remind&&e.task.dueAt<=Date.now())){processResult(MindConversation.review(parsed.pending,new Date(),"אחד המועדים חלף לפני השמירה. "));return}
   const total=parsed.items.length;let saved=0,scheduled=0,withoutAlarm=0,muted=0;const problems=[];
   // Save each authorized task separately. Persist progress so retrying cannot repeat earlier successes.
   for(const entry of parsed.items){
    const t=entry.task;
    try{
-    // A clock may pass while saving a batch. Never arm an elapsed quick-save reminder.
-    if(quick&&t.remind&&t.dueAt<=Date.now()){t.remind=false;entry.past=true}
+    // Every captured alarm must still be in the future when it reaches the native bridge.
+    if(requireAlarm&&(!t.remind||t.dueAt<=Date.now()))throw Error("המועד עבר. יש לבחור מועד עתידי.");
     const result=save(t);saved++;
     if(!result.remind)withoutAlarm++;else if(result.alarmState==="scheduled")scheduled++;else if(result.alarmState==="muted")muted++;else problems.push(result.title+" - "+(statusNames[result.alarmState]||"הצלצול לא תוזמן"));
-    if(!quick){pending.items.shift();pending.expected=pending.items.length;persist("minddrop.pending",pending.items.length?pending:null)}
+    pending.items.shift();pending.expected=pending.items.length;persist("minddrop.pending",pending.items.length?pending:null);
     if(!quick)addMessage({role:"bot",taskId:result.id,tentative:entry.tentative});
    }catch(e){problems.push("לא נשמרה המשימה ״"+t.title+"״: "+e.message);break}
   }
-  if(!quick&&saved===total)pending=null;
+  if(saved===total)pending=null;
   persist("minddrop.pending",pending);
   renderOverview();renderTimeline();
   let summary=(quick?"שמירה מהירה: ":"")+"נשמרו "+saved+" מתוך "+total+" משימות. "+scheduled+" צלצולים תוזמנו."+(withoutAlarm?" "+withoutAlarm+" משימות ללא צלצול.":"");
   if(muted)summary+=" "+muted+" צלצולים מושהים במצב שקט.";
   if(problems.length)summary+="\n"+problems.join("\n");
-  if(quick){
-   const elapsed=parsed.items.slice(0,saved).filter(e=>e.past);
-   if(elapsed.length)summary+="\nללא צלצול כי המועד עבר: "+elapsed.map(e=>e.task.title).join(", ")+".";
-   const dateOnly=parsed.items.slice(0,saved).filter(e=>e.dateOnly).length;
-   if(dateOnly)summary+="\n"+dateOnly+" משימות בלי שעה נשמרו בתאריך שנבחר, ללא צלצול (12:00 לצורך סידור בלבד).";
-   if(saved<total)summary+="\nלא נשמרו: "+parsed.items.slice(saved).map(e=>e.task.title).join(", ")+". שלח מחדש רק את המשימות שלא נשמרו.";
-   if(pending)summary+="\nהטיוטה הקודמת נשארה ללא שינוי.";
-  }else if(saved<total)summary+="\nהמשימות שלא נשמרו נשארו בטיוטה. אפשר לאשר שוב או לבטל.";
+  if(saved<total)summary+="\nהמשימות שלא נשמרו נשארו בטיוטה. אפשר לערוך, לאשר שוב או לבטל.";
   addMessage({role:"bot",text:summary});
  }
  }catch(e){addMessage({role:"bot",text:"לא ניתן להשלים את הפעולה: "+e.message})}}
@@ -479,7 +486,7 @@ function renderCloud(){
  $("importLocal").classList.toggle("hidden",!signed||!cloud.guestCount);
  $("signedOut").classList.toggle("hidden",signed);$("signedIn").classList.toggle("hidden",!signed);
  $("signedInEmail").textContent=cloud.email||"";$("syncDetail").textContent=cloud.syncStatus||"";
- $("installedVersion").textContent=cloud.version||"3.8";
+ $("installedVersion").textContent=cloud.version||"3.9";
  $("accountNotice").textContent=cloud.notice||"";$("cloudNotice").textContent=cloud.notice||"";
  $("loginButton").disabled=!!cloud.busy||!native?.accountLogin;$("signupButton").disabled=$("loginButton").disabled;
  $("logoutButton").disabled=!!cloud.busy;$("checkUpdates").disabled=!!cloud.busy||!native?.checkUpdates;

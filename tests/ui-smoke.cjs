@@ -37,9 +37,9 @@ async function replyButton(name){await page.getByRole('button',{name,exact:true}
 await send('יש לי כמה משימות');assert.equal(await page.locator('.draft-panel').getAttribute('data-phase'),'collect');await send('בטל');
 await send('היי אתה זוכר איך קוראים לי?');assert.match(await page.locator('.bubble.bot').last().textContent(),/עוד לא סיפרת/);await send('קוראים לי רן');assert.match(await page.locator('.bubble.bot').last().textContent(),/נעים להכיר, רן/);await send('מה השם שלי?');assert.match(await page.locator('.bubble.bot').last().textContent(),/קוראים לך רן/);
 await send('מה המצב?');assert.equal(await page.locator('.bubble.bot.task').count(),0);assert.match(await page.locator('.bubble.bot').last().textContent(),/היי/);
-await send('תזכיר לי מחר להכין שיעור');assert.match(await page.locator('.bubble.bot').last().textContent(),/באיזו שעה/);
-await replyButton('לא משנה, 12:00');assert.equal(await page.locator('.bubble.bot.task').count(),0);await send('להכין תרגיל על מערכים');assert.match(await page.locator('.bubble.bot').last().textContent(),/קטגוריה.*עדיפות/);if(shot)await page.screenshot({path:path.join(shot,'minddrop-classify.png')});await replyButton('עבודה');await replyButton('חשוב אבל לא דחוף');await replyButton('אישור ושמירה');assert.equal(await page.locator('.bubble.bot.task').count(),1);
-await send('תזכיר לי עוד שתי דקות לקנות חלב');assert.equal(await page.locator('.bubble.bot.task').count(),1);await send('שתי שקיות חלב');await replyButton('תאלתר');await replyButton('אישור ושמירה');assert.equal(await page.locator('.bubble.bot.task').count(),2);
+await send('תזכיר לי מחר להכין שיעור');assert.equal(await page.locator('.draft-panel').getAttribute('data-phase'),'captureChoice');
+await replyButton('מיון והתאמה');assert.equal(await page.locator('.bubble.bot.task').count(),0);assert.match(await page.locator('.bubble.bot').last().textContent(),/קטגוריה.*עדיפות/);if(shot)await page.screenshot({path:path.join(shot,'minddrop-classify.png')});await replyButton('עבודה');await replyButton('חשוב אבל לא דחוף');await replyButton('אישור ושמירה');assert.equal(await page.locator('.bubble.bot.task').count(),1);
+await send('תזכיר לי עוד שתי דקות לקנות חלב | פירוט: שתי שקיות חלב');assert.equal(await page.locator('.bubble.bot.task').count(),1);await replyButton('מיון והתאמה');await replyButton('תאלתר');await replyButton('אישור ושמירה');assert.equal(await page.locator('.bubble.bot.task').count(),2);
 async function visibleLayout(){const dimensions=await page.evaluate(()=>{const b=s=>{const r=document.querySelector(s).getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,height:r.height}};return {composer:b('#composer'),nav:b('nav'),header:b('header'),scroll:b('#scroll'),width:innerWidth,height:innerHeight,scrollWidth:document.documentElement.scrollWidth}});assert.ok(dimensions.composer.top>=dimensions.header.bottom-1,JSON.stringify(dimensions));assert.ok(dimensions.composer.bottom<=dimensions.nav.top+1,JSON.stringify(dimensions));assert.ok(dimensions.header.top>=-1,JSON.stringify(dimensions));assert.ok(dimensions.nav.bottom>=dimensions.height-5,JSON.stringify(dimensions));assert.ok(dimensions.nav.bottom<=dimensions.height+1,JSON.stringify(dimensions));assert.ok(dimensions.composer.height>35);assert.ok(dimensions.scroll.height>20);assert.ok(dimensions.scrollWidth<=dimensions.width+1);}
 await visibleLayout();if(shot){await page.waitForTimeout(200);await page.screenshot({path:path.join(shot,'minddrop-chat.png')});}
 await page.setViewportSize({width:393,height:420});await page.waitForTimeout(450);await page.locator('#input').focus();await page.waitForTimeout(450);await visibleLayout();if(shot){await page.waitForTimeout(200);await page.screenshot({path:path.join(shot,'minddrop-keyboard.png')});}
@@ -49,7 +49,7 @@ assert.equal(await page.locator('#editDetails').inputValue(),'שתי שקיות 
 await page.locator('#delete').click();await page.waitForSelector('#deleteConfirm[open]');assert.equal(await page.locator('#deleteTaskName').textContent(),'לקנות חלב');if(shot)await page.screenshot({path:path.join(shot,'minddrop-delete-confirm.png')});
 await page.locator('#cancelDelete').click();assert.ok(await page.locator('#editor').isVisible());assert.equal(await page.locator('.bubble.bot.task').count(),2);
 await page.locator('#delete').click();await page.locator('#confirmDelete').click();await page.waitForSelector('#editor',{state:'hidden'});assert.equal(await page.locator('#editor').isVisible(),false);assert.equal(await page.locator('.bubble.bot.task').count(),1);assert.match(await page.locator('#toast').textContent(),/נמחקה/);assert.equal(await page.locator('#actionFeedback').getAttribute('data-kind'),'deleted');assert.deepEqual(await page.evaluate(()=>window.feedbackEvents),['deleted']);
-await send('תזכיר לי עוד שתי דקות לקנות חלב');assert.equal(await page.locator('.bubble.bot.task').count(),1);await send('שתי שקיות חלב');await replyButton('תאלתר');await replyButton('אישור ושמירה');assert.equal(await page.locator('.bubble.bot.task').count(),2);
+await send('תזכיר לי עוד שתי דקות לקנות חלב | פירוט: שתי שקיות חלב');assert.equal(await page.locator('.bubble.bot.task').count(),1);await replyButton('מיון והתאמה');await replyButton('תאלתר');await replyButton('אישור ושמירה');assert.equal(await page.locator('.bubble.bot.task').count(),2);
 await page.setViewportSize({width:393,height:785});await page.waitForTimeout(250);
 await page.locator('nav button[data-screen=overview]').click();assert.equal(await page.locator('.all-card b').textContent(),'2');if(shot){await page.waitForTimeout(200);await page.screenshot({path:path.join(shot,'minddrop-overview.png')});}
 await page.locator('nav button[data-screen=timeline]').click();assert.equal(await page.locator('.task-row').count(),2);if(shot){await page.waitForTimeout(200);await page.screenshot({path:path.join(shot,'minddrop-timeline.png')});}
@@ -57,6 +57,7 @@ await page.locator('#settings').click();await page.locator('button[data-theme=da
 await page.locator('nav button[data-screen=chat]').click();
 await send('צור לי 10 תזכורות נפרדות למחר:\n'+Array.from({length:10},(_,i)=>(i+1)+'. '+(i===4?'13:30':i===3?'13:30':'15:00')+' - משימה '+(i+1)).join('\n'));
 assert.equal(await page.locator('.draft-row').count(),10);assert.equal(await page.locator('.bubble.bot.task').count(),2);
+assert.equal(await page.locator('.draft-panel').getAttribute('data-phase'),'captureChoice');await replyButton('מיון והתאמה');
 assert.equal(await page.locator('.draft-panel').getAttribute('data-phase'),'review');
 assert.equal(await page.locator('.draft-row').count(),10);assert.equal(await page.locator('.bubble.bot.task').count(),2);
 if(shot)await page.screenshot({path:path.join(shot,'minddrop-review.png')});
@@ -180,17 +181,17 @@ async function aiSend(t){await aiPage.locator('#input').fill(t);await aiPage.loc
 const startFast=Date.now();await aiSend('מה המצב?');await aiPage.waitForSelector('.typing');assert.equal(await aiPage.locator('#send').isDisabled(),true);await idle(aiPage);assert.ok(Date.now()-startFast>=450);assert.ok(Date.now()-startFast<2500);assert.equal(await aiPage.evaluate(()=>window.aiInputs.length),0);
 await aiSend('מה דעתך על ניהול זמן?');await aiPage.waitForSelector('.typing');await idle(aiPage);assert.match(await aiPage.locator('.bubble.bot').last().textContent(),/מעולה/);
 assert.equal(await aiPage.locator('.bubble.bot.task').count(),0);
-// Use deep mode to exercise a model response to an otherwise quick, simple reminder.
+// Even in deep mode a deterministically recognized schedule shows the capture choice first.
 await aiPage.locator('#settings').click();await aiPage.locator('[data-ai-pref="deep"]').click();await aiPage.locator('#closeSetup').click();
 await aiSend('אני צריך לזכור מחר ב-12:00 לקרוא ספר, פרק על מערכים');await idle(aiPage);
-assert.equal(await aiPage.locator('.draft-panel').getAttribute('data-phase'),'classify');
+assert.equal(await aiPage.locator('.draft-panel').getAttribute('data-phase'),'captureChoice');await aiPage.getByRole('button',{name:'מיון והתאמה',exact:true}).click();await idle(aiPage);assert.equal(await aiPage.locator('.draft-panel').getAttribute('data-phase'),'classify');
 await aiPage.getByRole('button',{name:'לימודים',exact:true}).click();await idle(aiPage);
 await aiPage.getByRole('button',{name:'לא קריטי',exact:true}).click();await idle(aiPage);
 assert.equal(await aiPage.locator('.bubble.bot.task').count(),0);assert.equal(await aiPage.locator('.draft-row').count(),1);
 if(shot)await aiPage.screenshot({path:path.join(shot,'minddrop-local-ai.png')});
 await aiPage.getByRole('button',{name:'אישור ושמירה',exact:true}).click();await idle(aiPage);
 assert.equal(await aiPage.locator('.bubble.bot.task').count(),1);
-await aiSend('כמה משימות יש לנו בקנה?');await idle(aiPage);assert.match(await aiPage.locator('.bubble.bot').last().textContent(),/1 משימות פתוחות/);assert.equal(await aiPage.evaluate(()=>window.aiInputs.length),2);
+await aiSend('כמה משימות יש לנו בקנה?');await idle(aiPage);assert.match(await aiPage.locator('.bubble.bot').last().textContent(),/1 משימות פתוחות/);assert.equal(await aiPage.evaluate(()=>window.aiInputs.length),1);
 await aiSend('כמה מטרות לעבודה יש לי?');await idle(aiPage);assert.match(await aiPage.locator('.bubble.bot').last().textContent(),/0 משימות פתוחות/);
 await aiPage.locator('#settings').click();await aiPage.locator('[data-ai-pref="fast"]').click();await aiPage.locator('#closeSetup').click();
 await aiPage.locator('#aiToggle').click();assert.equal(await aiPage.locator('#aiToggle').getAttribute('aria-checked'),'false');
@@ -224,33 +225,53 @@ await bulkPage.locator("#chatHelp").click();assert.ok(await bulkPage.locator("#c
 await bulkPage.locator("#closeChatHelp").click();const tipBefore=await bulkPage.locator("#tipText").textContent();await bulkPage.locator("#nextTip").click();assert.notEqual(await bulkPage.locator("#tipText").textContent(),tipBefore);assert.equal(await bulkPage.locator(".bubble").count(),0);const tipAfter=await bulkPage.locator("#tipText").textContent();
 await bulkPage.locator("#input").fill("מה המצב?");await bulkPage.locator("#send").click();await idle(bulkPage);assert.notEqual(await bulkPage.locator("#tipText").textContent(),tipAfter);
 await bulkPage.locator("#input").fill("משימות למחר:\n1. 10:00 - להתקשר לאבי SOS\n2. לקנות חלב\n3. לסדר מטבח");await bulkPage.locator("#send").click();await idle(bulkPage);
-assert.equal(await bulkPage.locator(".draft-row").count(),3);assert.equal(await bulkPage.locator(".draft-panel").getAttribute("data-phase"),"batch");assert.equal(await bulkPage.locator(".bubble.task").count(),0);
+assert.equal(await bulkPage.locator(".draft-row").count(),3);assert.equal(await bulkPage.locator(".draft-panel").getAttribute("data-phase"),"captureChoice");assert.equal(await bulkPage.locator(".bubble.task").count(),0);
+await bulkPage.getByRole("button",{name:"מיון והתאמה",exact:true}).click();await idle(bulkPage);
 assert.equal(await bulkPage.locator(".draft-row .sos-badge").count(),1);
-await bulkPage.locator(".draft-row").nth(1).getByRole("button",{name:"עריכה"}).click();await bulkPage.locator("#draftRemind").uncheck();await bulkPage.locator("#draftSos").check();await bulkPage.locator("#draftEditForm").getByRole("button",{name:"עדכן טיוטה"}).click();assert.equal(await bulkPage.locator(".draft-row .sos-badge").count(),2);
-await bulkPage.getByRole("button",{name:"קבע שעות חסרות ל-12:00",exact:true}).click();await idle(bulkPage);assert.equal(await bulkPage.locator(".draft-panel").getAttribute("data-phase"),"review");
+await bulkPage.locator(".draft-row").nth(1).getByRole("button",{name:"עריכה"}).click();assert.ok(await bulkPage.locator("#draftRemind").isChecked());assert.ok(await bulkPage.locator("#draftRemind").isDisabled());await bulkPage.locator("#draftSos").check();await bulkPage.locator("#draftEditForm").getByRole("button",{name:"עדכן טיוטה"}).click();assert.equal(await bulkPage.locator(".draft-row .sos-badge").count(),2);
+assert.equal(await bulkPage.locator(".draft-panel").getAttribute("data-phase"),"review");
 assert.equal(await bulkPage.locator(".bubble.task").count(),0);if(shot)await bulkPage.screenshot({path:path.join(shot,"minddrop-bulk-sos.png")});
 await bulkPage.getByRole("button",{name:"אישור ושמירת 3 משימות",exact:true}).click();await idle(bulkPage);assert.equal(await bulkPage.locator(".bubble.task").count(),3);assert.equal(await bulkPage.locator(".bubble.task .sos-badge").count(),2);
 await bulkPage.locator('nav button[data-screen="timeline"]').click();assert.equal(await bulkPage.locator(".task-row .sos-badge").count(),2);assert.deepEqual(bulkErrors,[]);await bulkPage.close();
-// Quick save through the real composer and mocked Android bridge: no dialogue or review.
+// Quick save through the real composer and mocked Android bridge: one choice, no additional dialogue.
 await page.locator('nav button[data-screen="chat"]').click();
 const quickBefore=await page.evaluate(()=>JSON.parse(window.MindDropNative.tasks()).length);
 await send('שמירה מהירה למחר:\n10:30 - לקנות ספר\n1530 - לשלוח מייל\nלקנות לחם');
+assert.equal(await page.locator('.draft-panel').getAttribute('data-phase'),'captureChoice');assert.equal(await page.evaluate(()=>JSON.parse(window.MindDropNative.tasks()).length),quickBefore);if(shot)await page.screenshot({path:path.join(shot,'minddrop-capture-choice.png')});await replyButton('⚡ שמירה מהירה');
 assert.equal(await page.locator('.draft-panel').count(),0);
-assert.match(await page.locator('.bubble.bot').last().textContent(),/שמירה מהירה: נשמרו 3 מתוך 3 משימות. 2 צלצולים תוזמנו/);
+assert.match(await page.locator('.bubble.bot').last().textContent(),/שמירה מהירה: נשמרו 3 מתוך 3 משימות. 3 צלצולים תוזמנו/);
 const quickRows=await page.evaluate(()=>JSON.parse(window.MindDropNative.tasks()).slice(-3));
 assert.equal(await page.evaluate(()=>JSON.parse(window.MindDropNative.tasks()).length),quickBefore+3);
 assert.ok(quickRows.every(t=>t.category==='other'&&t.priority==='important'&&t.details===t.title));
-assert.deepEqual(quickRows.map(t=>t.remind),[true,true,false]);
+assert.deepEqual(quickRows.map(t=>t.remind),[true,true,true]);
 await send('שמירה מהירה:\n10:00 - משימה תקינה\n31.2.2027 - משימה שגויה');
-assert.match(await page.locator('.bubble.bot').last().textContent(),/שום משימה מהרשימה לא נשמרה/);
+assert.match(await page.locator('.bubble.bot').last().textContent(),/לא נשמרו משימות/);
 assert.equal(await page.evaluate(()=>JSON.parse(window.MindDropNative.tasks()).length),quickBefore+3);
 await send('תזכיר לי מחר להכין שיעור');
 const oldDraft=await page.locator('.draft-panel').innerText();
 await send('שמירה מהירה: מחר 12:00 - לקרוא ספר');
 assert.equal(await page.locator('.draft-panel').innerText(),oldDraft);
-assert.match(await page.locator('.bubble.bot').last().textContent(),/הטיוטה הקודמת נשארה ללא שינוי/);
-assert.equal(await page.evaluate(()=>JSON.parse(window.MindDropNative.tasks()).length),quickBefore+4);
+assert.match(await page.locator('.bubble.bot').last().textContent(),/בחר.*שמירה מהירה.*מיון והתאמה/);
+assert.equal(await page.evaluate(()=>JSON.parse(window.MindDropNative.tasks()).length),quickBefore+3);
 await send('בטל');
+for(const [input,count] of [
+ ['שמירה מהירה 12 לינואר תזכיר לי לבטל את המנוי לעיתון?',1],
+ ['תזכורת מהירה\n0830 קפה\n0930 טיול\n1745 עבודה',3],
+ ['0830 קפה\n0930 טיול\n1745 עבודה',3]
+]){
+ const before=await page.evaluate(()=>JSON.parse(window.MindDropNative.tasks()).length);
+ await send(input);
+ assert.equal(await page.locator('.draft-panel').getAttribute('data-phase'),'captureChoice');
+ assert.equal(await page.locator('.draft-row').count(),count);
+ assert.ok(await page.getByRole('button',{name:'מיון והתאמה',exact:true}).isVisible());
+ assert.equal(await page.evaluate(()=>JSON.parse(window.MindDropNative.tasks()).length),before);
+ await replyButton('⚡ שמירה מהירה');
+ const tasks=await page.evaluate(()=>JSON.parse(window.MindDropNative.tasks()));
+ assert.equal(tasks.length,before+count);
+ assert.ok(tasks.slice(-count).every(t=>t.remind&&t.alarmState==='scheduled'&&t.category==='other'&&t.priority==='important'));
+ if(count===1){assert.equal(tasks.at(-1).title,'לבטל את המנוי לעיתון');assert.equal(new Date(tasks.at(-1).dueAt).getHours(),12)}
+ else assert.deepEqual(tasks.slice(-count).map(t=>t.title),['קפה','טיול','עבודה']);
+}
 assert.deepEqual(errors,[]);
 await browser.close();console.log('UI smoke passed: chat intent, follow-up, task creation, safe layout, reduced keyboard height, 320px editor, category overview, timeline, dark mode.');
 })().catch(e=>{console.error(e);process.exit(1)});

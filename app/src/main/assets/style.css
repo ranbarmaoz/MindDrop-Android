@@ -274,3 +274,5 @@ body[data-screen="chat"] .brand small{max-width:100%;overflow:hidden;text-overfl
 html[data-theme=dark] .sos-field{color:#FF9EAC!important}
 @media(prefers-reduced-motion:no-preference){.sos-task .sos-badge{animation:sos-emphasis 1.4s ease-in-out 2}@keyframes sos-emphasis{50%{transform:scale(1.06);box-shadow:0 0 0 4px #E1667933}}}
 @media(max-height:530px){.chat-help{height:35px;width:30px;flex-basis:30px}.chat-tip{margin-block:5px}}
+
+.draft-panel[data-phase="captureChoice"]{width:100%;max-width:100%}.draft-actions .capture-classify{flex:1 0 100%;font-weight:750;font-size:14px;min-height:46px}

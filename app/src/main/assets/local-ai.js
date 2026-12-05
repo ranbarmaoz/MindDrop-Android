@@ -4,13 +4,14 @@
 const P=typeof module!=="undefined"?require("./parser.js"):root.MindParser;
 const C=typeof module!=="undefined"?require("./conversation.js"):root.MindConversation;
 const Q=typeof module!=="undefined"?require("./task-query.js"):root.MindTaskQuery;
+const Fast=typeof module!=="undefined"?require("./quick-save.js"):root.MindQuickSave;
 const control=/^(?:כן|אישור|אשר|אשרי|מאשר|מאשרת|אישור ושמירה|אשר הכל|אשר הכול|כן,? שמור(?: הכל| הכול)?|שמור את כולן|בטל|בטלי|ביטול|עזוב|עזבי|בטל הכל|בטל הכול|סיימתי|זה הכל|זה הכול|אלו כל המשימות|אלה כל המשימות|זהו|השתמש(?:י)? בכותרות כפירוט|הכותרות מספיקות|אין פירוט נוסף(?: לכולן| לכל המשימות)?|לא משנה(?:,? 12:00)?|בלי תזכורת|אשר(?:י)? מספר משימות|אשר(?:י)? את המספר|(?:ערוך|ערכי|תקן|תקני|שנה|שני) משימה\s+\d{1,2})$/;
 function normalized(t){return P.normalize(t).replace(/[.!?]+$/,"").trim()}
 function useModel(text,pending){
  const t=normalized(text),s=C.migrate(pending);
  // Deterministic safety for typed approvals, explicit batches, and numeric calculations.
  if(/^תאלתר(?:י)?(?:\s+לכולן)?[.!?]?$/.test(t)||control.test(t)||/^\d{1,2}[.)]\s+/m.test(text)||/(?:יש לי(?: בשבילך)?|צור(?:י)? לי|תיצור(?:י)? לי|הגדר(?:י)? לי|תקבע(?:י)? לי|תוסיף(?:י)? לי)\s+(?:\d{1,3}|[א-ת]+(?:\s+עשר(?:ה)?)?)\s+(?:תזכורות|משימות)/.test(t))return false;
- if(s?.collecting||["count","edit","review","classify"].includes(s?.phase))return false;
+ if(s?.collecting||["count","edit","review","classify","captureChoice"].includes(s?.phase))return false;
  // A short explicit temporal answer to a question should not be reinterpreted.
  if(s?.phase==="clarify"&&(P.findDate(t,new Date())||P.findTime(t,true))&&t.length<60)return false;
  return true;
@@ -55,13 +56,16 @@ function parseModel(raw){
   const items=p.items.map(x=>{
    if(!x||typeof x.title!=="string"||!x.title.trim()||x.title.length>1000||typeof x.details!=="string"||x.details.length>2000||typeof x.when!=="string"||x.when.length>160||typeof x.remind!=="boolean")throw Error("Invalid reminder");
    if(/[\r\n]/.test(x.title)||/[\r\n]/.test(x.when)||control.test(normalized(x.title)))throw Error("Invalid reminder title");
-   return {title:x.title.trim(),details:x.details.trim(),when:x.when.trim(),remind:x.remind};
+   const date=x.date,time=x.time;
+   if(date!=null&&(typeof date!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(date)))throw Error("Invalid normalized date");
+   if(time!=null&&(typeof time!=="string"||!/^\d{2}:\d{2}$/.test(time)))throw Error("Invalid normalized time");
+   return {title:x.title.trim(),details:x.details.trim(),when:x.when.trim(),remind:x.remind,...(date?{date}:{}),...(time?{time}:{})};
   });
   return {type:"reminders",items};
  }
  throw Error("Unknown model action");
 }
-function apply(raw,original,pending,now){
+function apply(raw,original,pending,now,preferCapture=false){
  const output=parseModel(raw),s=C.migrate(pending);
  if(output.type==="query")return {kind:"query",pending:s,query:output.query};
  if(output.type==="reply"){if(Q.looksLikeTaskQuestion(original)){const detected=Q.recognize(original);if(detected)return {kind:"query",pending:s,query:detected};return {kind:"reply",pending:s,text:"כדי לענות מתוך המשימות שלך, צריך לדייק: תרצה משימות פתוחות, שבוצעו, או את שני המספרים?"}}return {kind:"reply",pending:s,text:output.message};}
@@ -72,6 +76,11 @@ function apply(raw,original,pending,now){
   return r;
  }
  if(s) return {kind:"reply",pending:s,text:"זיהיתי בקשה נוספת. קודם נסיים או נבטל את הטיוטה הפתוחה, כדי לא לערבב בין המשימות."};
+ if(preferCapture&&!/(?:בלי|ללא)\s+(?:תזכורות?|צלצולים?|מועד|שעון מעורר)|רק משימה/.test(original)){
+  const proposed=output.items.map(x=>Fast.modelItem(x,original,now));
+  // All schedules must have supporting user text or be an explicitly displayed default.
+  if(proposed.every(Boolean))return C.capture(proposed,now);
+ }
  let items=output.items.map(x=>{
   // Build structured pending fields directly. Only date/time phrases pass through the deterministic parser.
   // A model may not decide to disable an alarm unless the original message explicitly asked for this.
