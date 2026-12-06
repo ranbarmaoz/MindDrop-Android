@@ -54,3 +54,8 @@ Never treat manufacturer battery settings, Do Not Disturb, system volume, force-
 - [ ] Retain the previous verified build and a recovery plan.
 
 Do not replace an installed signed APK with an arbitrary CI debug artifact. The legacy in-app update table remains capped at 5 MB; version 3.9.1 introduces the private Storage-backed channel (50 MB maximum). Verify oversized/truncated/modified downloads, signature mismatch, signed-in access, progress, install approval and preservation of local data before relying on upgrades. An installed version older than 3.9.1 requires a manual bootstrap APK.
+
+
+## Public installer URL
+
+[https://is.gd/minddrop](https://is.gd/minddrop) targets the read-only `minddrop-download` Edge Function (source in `backend/functions/minddrop-download/index.ts`). It reads only the newest published update metadata, validates its fixed object path and issues a short-lived signed link to that APK. No client-selected file path or user data is exposed. When a new verified release row is published, the permanent download URL automatically serves it. Keep the Storage bucket private and never publish an unverified or differently signed build. Test the public URL against the APK SHA-256 after each release.

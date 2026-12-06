@@ -194,10 +194,9 @@ public class AlarmService extends Service {
  // Each repetition requires a live application callback. Even a frozen app cannot ring forever.
  private void startSound(){
   if(AlarmMute.isMuted(this))return;
+  AlarmTone.stopPreview();
   try{
-   android.content.res.AssetFileDescriptor fd=getResources().openRawResourceFd(R.raw.alarm_tone);
-   player=new MediaPlayer();player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
-   try{player.setDataSource(fd.getFileDescriptor(),fd.getStartOffset(),fd.getLength());}finally{fd.close();}
+   player=AlarmTone.alarmPlayer(this);
    player.setLooping(false);player.setWakeMode(this,PowerManager.PARTIAL_WAKE_LOCK);
    player.setOnCompletionListener(p->{synchronized(TaskStore.class){
     if(p!=player||!running)return;

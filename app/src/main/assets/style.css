@@ -281,3 +281,21 @@ html[data-theme=dark] .sos-field{color:#FF9EAC!important}
 .update-banner{flex-shrink:0;min-height:42px;padding:8px 13px;display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--accent-soft);color:var(--accent-ink);border-bottom:1px solid var(--line);font-size:13px;text-align:right}
 .update-banner strong{flex:1;overflow-wrap:anywhere}.update-banner span:last-child{font-size:11px;white-space:nowrap}.update-banner.hidden{display:none}
 @media(max-height:530px){.update-banner{display:none}}
+
+/* First-run explanation, persistent help and bounded native sound previews. */
+.welcome .welcome-message{width:100%;max-width:100%;padding:18px;border-radius:22px}
+.welcome-title{font-size:clamp(23px,7vw,30px);font-weight:800;line-height:1.2;margin-top:7px;letter-spacing:-.5px}
+.welcome-message p{font-size:14px;line-height:1.6}
+.welcome-example{display:grid;gap:7px;margin-top:13px;padding:12px;border-radius:14px;background:var(--accent-soft);color:var(--accent-ink)}
+.welcome-example span{font-size:12px;color:var(--muted)}
+.welcome-example strong{font-size:14px;line-height:1.5}
+.welcome-example .secondary{margin:1px 0 0;min-height:40px}
+.welcome-help{width:100%;background:transparent;color:var(--accent-ink);font-weight:700;min-height:42px;margin-top:5px;padding:5px}
+.help-flow{display:grid;gap:9px;margin:12px 0}
+.help-flow section{display:flex;align-items:flex-start;gap:12px;border-radius:15px;background:var(--surface-soft);padding:12px}
+.help-step{display:grid;place-items:center;border-radius:12px;background:var(--accent-soft);color:var(--accent-ink);width:36px;height:36px;flex:0 0 36px;font-size:17px;font-weight:750}
+.help-flow strong{font-size:15px}.help-flow p{font-size:13.5px;line-height:1.5;color:var(--muted);margin-top:4px}
+.help-important{border:1px solid var(--line);border-radius:14px;padding:12px;margin:12px 0}
+.help-important h3{font-size:15px;margin-bottom:4px}.help-important p{margin:7px 0;font-size:13px;line-height:1.6;color:var(--muted)}
+.tone-controls{display:flex;align-items:center;gap:8px;margin-top:11px}.tone-controls select{flex:1;min-height:44px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:8px;max-width:100%;font-size:14px}.tone-controls .secondary{width:auto;min-width:85px;margin:0;min-height:44px;white-space:nowrap}
+@media(max-height:530px){.welcome .welcome-message{padding:12px}.welcome-example{margin-top:8px;padding:9px}.welcome-title{font-size:22px}}

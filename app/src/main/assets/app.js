@@ -9,7 +9,7 @@ let categoryKey="",categoryDelete=null,moveTarget=null,doneTarget=null;
 
 const priorities={urgent:"דחוף וחשוב",important:"חשוב אבל לא דחוף",low:"לא קריטי"};
 const statusNames={muted:"מושתק במצב שקט",scheduled:"צלצול מתוזמן",ringing:"מצלצל כעת",stopped:"הצלצול נעצר",cancelled:"התזכורת בוטלה",permission:"נדרשת הרשאה להפעלת צלצול",failed:"הצלצול לא תוזמן",missed:"מועד הצלצול חלף",none:"לא הוגדר צלצול"};
-function getCloud(){try{return native?.accountState?JSON.parse(native.accountState()):{scope:"guest",signedIn:false,version:"3.9.2",guestCount:0}}catch{return {scope:"guest",signedIn:false,version:"3.9.2",guestCount:0}}}
+function getCloud(){try{return native?.accountState?JSON.parse(native.accountState()):{scope:"guest",signedIn:false,version:"3.9.3",guestCount:0}}catch{return {scope:"guest",signedIn:false,version:"3.9.3",guestCount:0}}}
 let cloud=getCloud(),scope=cloud.scope||"guest",importPending=false;
 const scoped=(key,who=scope)=>who==="guest"?key:who+"."+key;
 const safe=(key,def,who=scope)=>{try{return JSON.parse(localStorage.getItem(scoped(key,who))||"null")??def}catch{return def}};
@@ -136,7 +136,7 @@ function showHelp(){
  const box=$("helpExamples");box.replaceChildren();
  for(const [title,desc,example] of tipExamples){const item=node("section","help-example");item.append(node("strong","",title),node("p","subtle",desc));if(example){item.append(node("pre","help-command",example));item.append(button("נסה את הדוגמה","chip",()=>{if($("input").value.trim()){tell("יש לך טקסט בשורת הכתיבה. הדוגמה לא תחליף אותו.");return}$("input").value=example;$("chatHelpDialog").close();resizeInput();$("input").focus()}))}box.append(item)}
  $("hideTips").textContent=safe("minddrop.hideTips",false)?"הצג טיפים מתחלפים בשיחה":"הסתר טיפים מתחלפים בשיחה";
- $("chatHelpDialog").showModal();
+ $("chatHelpDialog").showModal();$("chatHelpDialog").scrollTop=0;
 }
 function sosBadge(){const b=node("span","sos-badge","SOS");b.setAttribute("aria-label","משימת SOS");return b}
 function openDraftEditor(i){
@@ -414,7 +414,7 @@ function renderQuiet(){
  $("quietLabel").textContent=globalMuted?"מצב שקט · אין התראות":"צלצולים והתראות פעילים";
  $("quietAction").textContent=globalMuted?"בטל השתקה":"השתק הכל";
  $("quietSettings").textContent=globalMuted?"בטל השתקה":"השתק הכל";
- $("quietToggle").disabled=!native?.setGlobalMute||quietBusy;$("quietSettings").disabled=$("quietToggle").disabled;
+ $("quietToggle").disabled=!native?.setGlobalMute||quietBusy;$("quietSettings").disabled=$("quietToggle").disabled;if($("setup").open)renderTone();
 }
 function toggleQuiet(){
  if(quietBusy||!native?.setGlobalMute)return;
@@ -423,6 +423,47 @@ function toggleQuiet(){
  try{native.setGlobalMute(!globalMuted)}catch{clearTimeout(quietTimer);quietBusy=false;renderQuiet();tell("לא ניתן לשנות את מצב השקט.")}
 }
 window.globalMuteChanged=ok=>{clearTimeout(quietTimer);quietBusy=false;refresh();if(!ok)tell("לא ניתן היה להשלים את שינוי מצב השקט.");else tell(globalMuted?"מצב שקט מופעל. אין צלילים או התראות.":"ההתראות העתידיות חזרו לפעול.")};
+// Sound selection is device-wide and independent of the account and chat.
+let tonePreviewActive=false,tonePreviewTimer=null;
+function stopTonePreview(){
+ clearTimeout(tonePreviewTimer);tonePreviewActive=false;
+ try{native?.stopAlarmTonePreview?.()}catch{}
+ $("previewTone").textContent="▶ השמע";
+}
+function renderTone(){
+ const supported=!!native?.alarmTone&&!!native?.setAlarmTone&&!!native?.previewAlarmTone;
+ let id="classic";try{if(supported)id=native.alarmTone()}catch{}
+ $("alarmTone").value=["classic","bells","pulse","rise"].includes(id)?id:"classic";
+ $("alarmTone").disabled=!supported;$("previewTone").disabled=!supported||globalMuted;
+ if(globalMuted){stopTonePreview();$("toneStatus").textContent="מצב שקט מופעל. אפשר לבחור צליל, אך לא להשמיע אותו."}
+ else if(!supported)$("toneStatus").textContent="בחירת הצליל זמינה באפליקציית אנדרואיד.";
+ else if(!$("toneStatus").textContent||$("toneStatus").textContent.startsWith("מצב שקט מופעל"))$("toneStatus").textContent="הבחירה נשמרת במכשיר.";
+}
+$("alarmTone").onchange=()=>{
+ stopTonePreview();let ok=false;try{ok=!!native?.setAlarmTone?.($("alarmTone").value)}catch{}
+ $("toneStatus").textContent=ok?"הצלצול נבחר ונשמר.":"לא ניתן לשמור את בחירת הצלצול.";
+ renderTone();
+};
+$("previewTone").onclick=()=>{
+ if(tonePreviewActive){stopTonePreview();$("toneStatus").textContent="ההשמעה נעצרה.";return}
+ try{native?.previewAlarmTone?.()}catch{$("toneStatus").textContent="לא ניתן להשמיע את הצליל."}
+};
+window.alarmTonePreviewResult=ok=>{
+ if(!$("setup").open||globalMuted){stopTonePreview();return}
+ if(!ok){stopTonePreview();$("toneStatus").textContent="לא ניתן להשמיע כעת. בדוק אם יש תזכורת פעילה או מצב שקט.";return}
+ tonePreviewActive=true;$("previewTone").textContent="■ עצור";$("toneStatus").textContent="משמיע דוגמה קצרה…";
+ clearTimeout(tonePreviewTimer);tonePreviewTimer=setTimeout(()=>{stopTonePreview();$("toneStatus").textContent="ההשמעה הסתיימה.";},3200);
+};
+$("setup").addEventListener("close",()=>{stopTonePreview();$("toneStatus").textContent=""});
+$("shareMindDrop").onclick=()=>{try{native?.shareMindDrop?.()}catch{tell("אפשר לשתף את הכתובת is.gd/minddrop")}};
+$("welcomeHelp").onclick=showHelp;
+$("settingsHelp").onclick=()=>{$("setup").close();showHelp()};
+$("helpStart").onclick=()=>{$("chatHelpDialog").close();if(current==="chat")$("input").focus()};
+$("tryExample").onclick=()=>{
+ if($("input").value.trim()){tell("נשאיר את הטקסט שכבר כתבת.");return}
+ $("input").value="תזכיר לי מחר בעשר להתקשר לאבי";resizeInput();$("input").focus();
+};
+
 let alarmNowKey="",alarmNowMode="",alarmNowExpanded=false,alarmNowSignature="";
 function renderAlarmPresentation(force=false){
  const box=$("alarmNow");
@@ -475,10 +516,11 @@ function renderPermissions(){
  $("tryAlarm").disabled=!native||!permissions.exact||globalMuted;
  $("xiaomiHelp").classList.toggle("hidden",!permissions.xiaomi);renderAlarmDiagnostics();
 }
-function showSetup(){readTasks();renderQuiet();renderPermissions();cloud=getCloud();renderCloud();if(!$("setup").open)$("setup").showModal()}
+function showSetup(){readTasks();renderQuiet();renderPermissions();renderTone();cloud=getCloud();renderCloud();if(!$("setup").open)$("setup").showModal()}
 function refresh(){readTasks();renderQuiet();renderPermissions();renderAlarmPresentation();renderOverview();renderTimeline();renderChat();if(current==="cleanup")renderCleanup()}
 function renderCloud(){
  const signed=!!cloud.signedIn&&scope!=="guest";
+ $("welcomeAccount").classList.toggle("hidden",signed||!native?.accountState);$("shareMindDrop").disabled=!native?.shareMindDrop;
  $("accountLabel").textContent=signed?cloud.email:"חשבון אישי";
  $("accountText").textContent=signed?cloud.syncStatus||"חשבון מחובר":"התחבר כדי לגבות את המשימות";
  $("openAccount").textContent=signed?"ניהול חשבון":"כניסה לחשבון";
@@ -486,7 +528,7 @@ function renderCloud(){
  $("importLocal").classList.toggle("hidden",!signed||!cloud.guestCount);
  $("signedOut").classList.toggle("hidden",signed);$("signedIn").classList.toggle("hidden",!signed);
  $("signedInEmail").textContent=cloud.email||"";$("syncDetail").textContent=cloud.syncStatus||"";
- $("installedVersion").textContent=cloud.version||"3.9.2";
+ $("installedVersion").textContent=cloud.version||"3.9.3";
  $("accountNotice").textContent=cloud.notice||"";$("cloudNotice").textContent=cloud.notice||"";
  $("loginButton").disabled=!!cloud.busy||!native?.accountLogin;$("signupButton").disabled=$("loginButton").disabled;
  $("logoutButton").disabled=!!cloud.busy;$("checkUpdates").disabled=!!cloud.busy||!native?.checkUpdates;
@@ -518,7 +560,7 @@ window.cloudChanged=()=>{
 window.startFollowup=title=>{changeScreen("chat");if(pending)tell("יש טיוטה פתוחה. השלם אותה או בטל לפני תזכורת נוספת.");else addMessage({role:"bot",text:"מה תרצה שאזכיר בהמשך למשימה ״"+title+"״?"});$("input").focus();resizeInput()};
 window.refreshFromNative=()=>{refresh();window.cloudChanged();pollAi()};window.acceptSpeech=text=>{$("input").value=text;resizeInput();$("input").focus()};window.speechError=()=>tell("הכתבה אינה זמינה כרגע. אפשר להשתמש במיקרופון של המקלדת.");
 document.querySelectorAll("nav button").forEach(b=>b.addEventListener("click",()=>changeScreen(b.dataset.screen)));
-document.querySelectorAll("[data-example]").forEach(b=>b.addEventListener("click",()=>{$("input").value=b.dataset.example;resizeInput();$("input").focus()}));
+document.querySelectorAll("[data-example]").forEach(b=>b.addEventListener("click",()=>{if($("input").value.trim()){tell("נשאיר את הטקסט שכבר כתבת.");return}$("input").value=b.dataset.example;resizeInput();$("input").focus()}));
 $("composer").addEventListener("submit",e=>{e.preventDefault();if(aiRequest)return;let t=$("input").value;$("input").value="";resizeInput();send(t)});
 $("mic").onclick=()=>{if(native)native.dictate();else tell("הכתבה זמינה באפליקציית אנדרואיד המותקנת.")};
 $("input").addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)&&!e.isComposing){e.preventDefault();$("composer").requestSubmit()}});
@@ -529,7 +571,7 @@ window.addEventListener("resize",updateViewport);window.visualViewport?.addEvent
 document.querySelectorAll("button[data-theme]").forEach(b=>b.onclick=()=>{theme=b.dataset.theme;persist("minddrop.theme",theme);applyTheme()});
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change",applyTheme);
 applyTheme();
-$("openAccount").onclick=()=>{cloud=getCloud();renderCloud();$("accountDialog").showModal()};
+$("openAccount").onclick=()=>{cloud=getCloud();renderCloud();$("accountDialog").showModal()};$("welcomeAccount").onclick=$("openAccount").onclick;
 $("closeAccount").onclick=()=>{$("accountPassword").value="";$("accountDialog").close()};
 $("continueLocal").onclick=$("closeAccount").onclick;
 function authSubmit(signup){if(!$("accountForm").reportValidity())return;const pwd=$("accountPassword").value;native?.accountLogin($("accountEmail").value,pwd,signup);$("accountPassword").value="";$("accountNotice").textContent=signup?"יוצר חשבון...":"מתחבר..."}
@@ -635,6 +677,6 @@ $("confirmDelete").onclick=async()=>{const target=deleteTarget,t=tasks.find(x=>x
  if(session&&session===cleanupSession)MindCleanup.decide(session,target,"deleted");rememberUiUndo(t,"deleted",chat,session);$("deleteConfirm").close();if($("editor").open)$("editor").close();refresh();tell("המשימה נמחקה והצלצול בוטל");actionFeedback("deleted",t.title)
  }catch(e){if(scope!==who)return;$("deleteError").textContent=e.message;$("confirmDelete").disabled=false;$("cancelDelete").disabled=false}};
 refresh();renderCloud();pollAi();setInterval(pollAi,1500);setInterval(renderAlarmPresentation,1500);
-if(native?.accountState&&!cloud.signedIn){try{if(!localStorage.getItem("minddrop.accountIntroShown")){localStorage.setItem("minddrop.accountIntroShown","1");$("accountDialog").showModal()}}catch{}}
+
 setInterval(()=>{if(current==="overview")renderOverview();if(current==="timeline")renderTimeline()},60000);
 })();

@@ -15,6 +15,7 @@ final class AlarmMute {
    if(!e.commit())return false;
   }
   if(muted){
+   AlarmTone.stopPreview();
    AlarmService.haltForMute(c);
    TaskFeedback.stopAll();
    OverlayStore.clear(c);

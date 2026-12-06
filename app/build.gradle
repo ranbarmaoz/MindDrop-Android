@@ -9,8 +9,8 @@ android {
   applicationId 'com.minddrop.reminder.v2'
   minSdk 27
   targetSdk 35
-  versionCode 19
-  versionName '3.9.2-beta.1'
+  versionCode 20
+  versionName '3.9.3-beta.1'
   ndk { abiFilters 'arm64-v8a' }
  }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }

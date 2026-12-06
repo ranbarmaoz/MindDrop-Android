@@ -2,6 +2,11 @@
 
 This records the application milestones rather than an exhaustive commit list. Versions are beta releases or development milestones; a source milestone does not imply public APK distribution or physical device certification.
 
+## 3.9.3-beta.1 - 2026-12-06
+- Four device-local alarm tones with a bounded preview, stopped by quiet mode or a real alarm.
+- Clear first-use example and persistent how-it-works help, including alarm reliability, safety and local AI/sync disclosures.
+- Share a permanent public installer URL that redirects only to the latest published, signed APK. The underlying update bucket and task data remain private.
+
 ## 3.9.2-beta.1 - 2026-12-05
 - Introduce the completed four-piece puzzle brand with lavender, mint and a check mark. Apply it to the in-app header, native adaptive launcher icon and repository artwork.
 - Preserve the existing application ID, account data, reminders and signed update channel.

@@ -64,8 +64,8 @@ public class MainActivity extends Activity{
   }
  }
  @Override protected void onResume(){super.onResume();foreground=true;showAlarmCard();AlarmScheduler.reconcilePermissions(this);AlarmService.resumePresentation(this);if(web!=null)web.post(()->web.evaluateJavascript("window.refreshFromNative && window.refreshFromNative()",null));if(cloud!=null){cloud.sync();cloud.checkUpdate(false);}timer.removeCallbacks(periodic);timer.postDelayed(periodic,30000);}
- @Override protected void onPause(){foreground=false;if(localAlarmCard!=null)localAlarmCard.clear();timer.removeCallbacks(periodic);super.onPause();}
- @Override protected void onDestroy(){if(localAlarmCard!=null)localAlarmCard.destroy();try{unregisterReceiver(presentationReceiver);}catch(Exception ignored){}if(localAi!=null)localAi.shutdown();super.onDestroy();}
+ @Override protected void onPause(){foreground=false;AlarmTone.stopPreview();if(localAlarmCard!=null)localAlarmCard.clear();timer.removeCallbacks(periodic);super.onPause();}
+ @Override protected void onDestroy(){AlarmTone.stopPreview();if(localAlarmCard!=null)localAlarmCard.destroy();try{unregisterReceiver(presentationReceiver);}catch(Exception ignored){}if(localAi!=null)localAi.shutdown();super.onDestroy();}
  @Override public void onRequestPermissionsResult(int r,String[] p,int[] grants){super.onRequestPermissionsResult(r,p,grants);AlarmScheduler.reconcilePermissions(this);if(web!=null)web.evaluateJavascript("window.refreshFromNative && window.refreshFromNative()",null);}
  private void setup(){if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){if(!shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)&&getPreferences(MODE_PRIVATE).getBoolean("notificationsAsked",false)){startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));return;}getPreferences(MODE_PRIVATE).edit().putBoolean("notificationsAsked",true).apply();requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},NOTIFY);return;}
   if(!AlarmScheduler.notificationsAllowed(this)){startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));return;}
@@ -77,6 +77,21 @@ public class MainActivity extends Activity{
  private void speech(){Intent i=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_LANGUAGE,"he-IL").putExtra(RecognizerIntent.EXTRA_PROMPT,"מה להזכיר לך?");try{startActivityForResult(i,MIC);}catch(Exception e){web.evaluateJavascript("window.speechError && window.speechError()",null);}}
  @Override protected void onActivityResult(int r,int result,Intent data){super.onActivityResult(r,result,data);if(r==MIC&&result==RESULT_OK&&data!=null){ArrayList<String> a=data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);if(a!=null&&!a.isEmpty())web.evaluateJavascript("window.acceptSpeech && window.acceptSpeech("+JSONObject.quote(a.get(0))+")",null);}}
  public final class Bridge {
+  @JavascriptInterface public String alarmTone(){return AlarmTone.selected(MainActivity.this);}
+  @JavascriptInterface public boolean setAlarmTone(String id){
+   boolean saved=AlarmTone.select(MainActivity.this,id);
+   if(saved)runOnUiThread(AlarmTone::stopPreview);
+   return saved;
+  }
+  @JavascriptInterface public void previewAlarmTone(){runOnUiThread(()->{
+   boolean ok=foreground&&!isFinishing()&&AlarmTone.playPreview(MainActivity.this);
+   if(web!=null)web.evaluateJavascript("window.alarmTonePreviewResult && window.alarmTonePreviewResult("+ok+")",null);
+  });}
+  @JavascriptInterface public void stopAlarmTonePreview(){runOnUiThread(AlarmTone::stopPreview);}
+  @JavascriptInterface public void shareMindDrop(){runOnUiThread(()->{
+   Intent intent=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,"MindDrop - הראש שלך קצת יותר שקט\nhttps://is.gd/minddrop");
+   try{startActivity(Intent.createChooser(intent,"שתף את MindDrop"));}catch(Exception ignored){}
+  });}
   @JavascriptInterface public boolean globalMute(){return AlarmMute.isMuted(MainActivity.this);}
   @JavascriptInterface public void setGlobalMute(boolean muted){runOnUiThread(()->{
    boolean ok=false;try{ok=AlarmMute.set(MainActivity.this,muted);}catch(Exception ignored){}
