@@ -1,0 +1,5 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+ <shortcut android:shortcutId="share_installer" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/share_installer_short" android:shortcutLongLabel="@string/share_installer_long">
+  <intent android:action="com.minddrop.reminder.SHARE_INSTALLER" android:targetPackage="com.minddrop.reminder.v2" android:targetClass="com.minddrop.reminder.MainActivity"/>
+ </shortcut>
+</shortcuts>

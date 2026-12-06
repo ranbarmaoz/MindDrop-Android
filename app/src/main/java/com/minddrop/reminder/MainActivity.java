@@ -47,8 +47,12 @@ public class MainActivity extends Activity{
   root.addView(web,new FrameLayout.LayoutParams(-1,-1));setContentView(root);root.requestApplyInsets();setTheme(false);
   cloud=new CloudClient(this,()->{showAlarmCard();if(web!=null)web.evaluateJavascript("window.cloudChanged && window.cloudChanged()",null);});
   web.loadUrl("file:///android_asset/index.html");
+  maybeShareInstaller(getIntent());
  }
- @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);deliverFollowup();}
+ @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);deliverFollowup();maybeShareInstaller(i);}
+ private void maybeShareInstaller(Intent i){
+  if(i!=null&&InstallerShare.ACTION.equals(i.getAction())){i.setAction(Intent.ACTION_MAIN);root.post(()->{if(!isFinishing()&&!isDestroyed())InstallerShare.share(this);});}
+ }
  private void deliverFollowup(){
   if(!webReady||web==null)return;Intent i=getIntent();String taskId=i.getStringExtra("followupTask");if(taskId==null)return;String who=i.getStringExtra("followupScope");i.removeExtra("followupTask");i.removeExtra("followupScope");if(!TaskStore.scope(this).equals(who))return;JSONObject task=TaskStore.get(this,taskId);if(task!=null)web.evaluateJavascript("window.startFollowup && window.startFollowup("+JSONObject.quote(task.optString("title"))+")",null);
  }
@@ -88,10 +92,8 @@ public class MainActivity extends Activity{
    if(web!=null)web.evaluateJavascript("window.alarmTonePreviewResult && window.alarmTonePreviewResult("+ok+")",null);
   });}
   @JavascriptInterface public void stopAlarmTonePreview(){runOnUiThread(AlarmTone::stopPreview);}
-  @JavascriptInterface public void shareMindDrop(){runOnUiThread(()->{
-   Intent intent=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,"MindDrop - הראש שלך קצת יותר שקט\nhttps://is.gd/minddrop");
-   try{startActivity(Intent.createChooser(intent,"שתף את MindDrop"));}catch(Exception ignored){}
-  });}
+  @JavascriptInterface public void shareMindDrop(){runOnUiThread(()->InstallerShare.shareLink(MainActivity.this));}
+  @JavascriptInterface public void shareInstallerApk(){runOnUiThread(()->InstallerShare.share(MainActivity.this));}
   @JavascriptInterface public boolean globalMute(){return AlarmMute.isMuted(MainActivity.this);}
   @JavascriptInterface public void setGlobalMute(boolean muted){runOnUiThread(()->{
    boolean ok=false;try{ok=AlarmMute.set(MainActivity.this,muted);}catch(Exception ignored){}

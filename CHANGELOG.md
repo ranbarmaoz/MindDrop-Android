@@ -2,6 +2,9 @@
 
 This records the application milestones rather than an exhaustive commit list. Versions are beta releases or development milestones; a source milestone does not imply public APK distribution or physical device certification.
 
+## 3.9.4-beta.1 - 2026-12-06
+- Share the installed, signed single APK as MindDrop.apk from settings or the launcher shortcut, via a narrowly scoped read-only URI grant. Split installations use the public download link instead. Android's built-in package sharing may still use its internal base.apk name.
+
 ## 3.9.3-beta.1 - 2026-12-06
 - Four device-local alarm tones with a bounded preview, stopped by quiet mode or a real alarm.
 - Clear first-use example and persistent how-it-works help, including alarm reliability, safety and local AI/sync disclosures.

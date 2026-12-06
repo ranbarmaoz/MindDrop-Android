@@ -9,7 +9,7 @@ let categoryKey="",categoryDelete=null,moveTarget=null,doneTarget=null;
 
 const priorities={urgent:"דחוף וחשוב",important:"חשוב אבל לא דחוף",low:"לא קריטי"};
 const statusNames={muted:"מושתק במצב שקט",scheduled:"צלצול מתוזמן",ringing:"מצלצל כעת",stopped:"הצלצול נעצר",cancelled:"התזכורת בוטלה",permission:"נדרשת הרשאה להפעלת צלצול",failed:"הצלצול לא תוזמן",missed:"מועד הצלצול חלף",none:"לא הוגדר צלצול"};
-function getCloud(){try{return native?.accountState?JSON.parse(native.accountState()):{scope:"guest",signedIn:false,version:"3.9.3",guestCount:0}}catch{return {scope:"guest",signedIn:false,version:"3.9.3",guestCount:0}}}
+function getCloud(){try{return native?.accountState?JSON.parse(native.accountState()):{scope:"guest",signedIn:false,version:"3.9.4",guestCount:0}}catch{return {scope:"guest",signedIn:false,version:"3.9.4",guestCount:0}}}
 let cloud=getCloud(),scope=cloud.scope||"guest",importPending=false;
 const scoped=(key,who=scope)=>who==="guest"?key:who+"."+key;
 const safe=(key,def,who=scope)=>{try{return JSON.parse(localStorage.getItem(scoped(key,who))||"null")??def}catch{return def}};
@@ -455,6 +455,7 @@ window.alarmTonePreviewResult=ok=>{
  clearTimeout(tonePreviewTimer);tonePreviewTimer=setTimeout(()=>{stopTonePreview();$("toneStatus").textContent="ההשמעה הסתיימה.";},3200);
 };
 $("setup").addEventListener("close",()=>{stopTonePreview();$("toneStatus").textContent=""});
+$("shareInstallerApk").onclick=()=>{try{native?.shareInstallerApk?.()}catch{tell("לא ניתן לשתף קובץ התקנה. אפשר לשתף את is.gd/minddrop")}};
 $("shareMindDrop").onclick=()=>{try{native?.shareMindDrop?.()}catch{tell("אפשר לשתף את הכתובת is.gd/minddrop")}};
 $("welcomeHelp").onclick=showHelp;
 $("settingsHelp").onclick=()=>{$("setup").close();showHelp()};
@@ -520,7 +521,7 @@ function showSetup(){readTasks();renderQuiet();renderPermissions();renderTone();
 function refresh(){readTasks();renderQuiet();renderPermissions();renderAlarmPresentation();renderOverview();renderTimeline();renderChat();if(current==="cleanup")renderCleanup()}
 function renderCloud(){
  const signed=!!cloud.signedIn&&scope!=="guest";
- $("welcomeAccount").classList.toggle("hidden",signed||!native?.accountState);$("shareMindDrop").disabled=!native?.shareMindDrop;
+ $("welcomeAccount").classList.toggle("hidden",signed||!native?.accountState);$("shareMindDrop").disabled=!native?.shareMindDrop;$("shareInstallerApk").disabled=!native?.shareInstallerApk;
  $("accountLabel").textContent=signed?cloud.email:"חשבון אישי";
  $("accountText").textContent=signed?cloud.syncStatus||"חשבון מחובר":"התחבר כדי לגבות את המשימות";
  $("openAccount").textContent=signed?"ניהול חשבון":"כניסה לחשבון";
@@ -528,7 +529,7 @@ function renderCloud(){
  $("importLocal").classList.toggle("hidden",!signed||!cloud.guestCount);
  $("signedOut").classList.toggle("hidden",signed);$("signedIn").classList.toggle("hidden",!signed);
  $("signedInEmail").textContent=cloud.email||"";$("syncDetail").textContent=cloud.syncStatus||"";
- $("installedVersion").textContent=cloud.version||"3.9.3";
+ $("installedVersion").textContent=cloud.version||"3.9.4";
  $("accountNotice").textContent=cloud.notice||"";$("cloudNotice").textContent=cloud.notice||"";
  $("loginButton").disabled=!!cloud.busy||!native?.accountLogin;$("signupButton").disabled=$("loginButton").disabled;
  $("logoutButton").disabled=!!cloud.busy;$("checkUpdates").disabled=!!cloud.busy||!native?.checkUpdates;

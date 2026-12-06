@@ -1,0 +1,32 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const root=path.join(__dirname,'../app/src/main');
+const read=f=>fs.readFileSync(path.join(root,f),'utf8');
+const java=f=>read('java/com/minddrop/reminder/'+f+'.java');
+test('installer shares a named, signed original APK via a narrow read-only provider',()=>{
+ const p=java('InstallerShareProvider'),s=java('InstallerShare'),m=read('AndroidManifest.xml');
+ assert.match(p,/NAME = "MindDrop.apk"/);
+ assert.match(p,/!uri\(c\).equals\(requested\)/);
+ assert.match(p,/new File\(info.sourceDir\)/);
+ assert.match(p,/!"r".equals\(mode\)/);
+ assert.match(p,/ParcelFileDescriptor.MODE_READ_ONLY/);
+ assert.match(p,/OpenableColumns.DISPLAY_NAME.equals\(cols\[i\]\)\) row\[i\] = NAME/);
+ assert.match(m,/android:name="\.InstallerShareProvider" android:authorities="\$\{applicationId\}\.installer" android:exported="false" android:grantUriPermissions="true"/);
+ assert.match(s,/FLAG_GRANT_READ_URI_PERMISSION/);
+ assert.match(s,/setClipData\(ClipData.newRawUri/);
+ assert.match(s,/splitSourceDirs[\s\S]*?shareLink\(a\)/);
+ assert.doesNotMatch(p,/getFilesDir|getCacheDir|MODE_WRITE_ONLY/);
+ assert.match(java('UpdateProvider'),/updates\/MindDrop.apk/);
+});
+test('launcher and settings invoke the same explicit APK sharing action',()=>{
+ const main=java('MainActivity'),x=read('res/xml/shortcuts.xml'),m=read('AndroidManifest.xml'),html=read('assets/index.html'),js=read('assets/app.js');
+ assert.match(x,/android:action="com.minddrop.reminder.SHARE_INSTALLER"/);
+ assert.match(x,/android:targetPackage="com.minddrop.reminder.v2"/);
+ assert.match(x,/android:targetClass="com.minddrop.reminder.MainActivity"/);
+ assert.match(m,/android:name="android.app.shortcuts" android:resource="@xml\/shortcuts"/);
+ assert.match(main,/maybeShareInstaller\(getIntent\(\)\)/);
+ assert.match(main,/onNewIntent[\s\S]*?maybeShareInstaller\(i\)/);
+ assert.match(main,/i.setAction\(Intent.ACTION_MAIN\)/);
+ assert.match(main,/shareInstallerApk\(\).*InstallerShare.share/);
+ assert.match(html,/id="shareInstallerApk"/);
+ assert.match(js,/native\?\.shareInstallerApk\?\.\(\)/);
+});
