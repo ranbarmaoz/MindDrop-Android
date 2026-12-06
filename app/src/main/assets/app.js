@@ -9,7 +9,7 @@ let categoryKey="",categoryDelete=null,moveTarget=null,doneTarget=null;
 
 const priorities={urgent:"דחוף וחשוב",important:"חשוב אבל לא דחוף",low:"לא קריטי"};
 const statusNames={muted:"מושתק במצב שקט",scheduled:"צלצול מתוזמן",ringing:"מצלצל כעת",stopped:"הצלצול נעצר",cancelled:"התזכורת בוטלה",permission:"נדרשת הרשאה להפעלת צלצול",failed:"הצלצול לא תוזמן",missed:"מועד הצלצול חלף",none:"לא הוגדר צלצול"};
-function getCloud(){try{return native?.accountState?JSON.parse(native.accountState()):{scope:"guest",signedIn:false,version:"3.9.4",guestCount:0}}catch{return {scope:"guest",signedIn:false,version:"3.9.4",guestCount:0}}}
+function getCloud(){try{return native?.accountState?JSON.parse(native.accountState()):{scope:"guest",signedIn:false,version:"3.9.5",guestCount:0}}catch{return {scope:"guest",signedIn:false,version:"3.9.5",guestCount:0}}}
 let cloud=getCloud(),scope=cloud.scope||"guest",importPending=false;
 const scoped=(key,who=scope)=>who==="guest"?key:who+"."+key;
 const safe=(key,def,who=scope)=>{try{return JSON.parse(localStorage.getItem(scoped(key,who))||"null")??def}catch{return def}};
@@ -384,7 +384,89 @@ $("cleanupDateForm").onsubmit=e=>{e.preventDefault();
   if(result.remind&&result.alarmState!=="scheduled")tell(statusNames[result.alarmState]||"המועד נשמר, אבל הצלצול לא תוזמן");
  }catch(err){$("cleanupDateError").textContent=err.message}
 };
-function renderOverview(){const open=tasks.filter(t=>t.status!=="done"),display=open.filter(visibleMode),wrap=$("overviewBody");wrap.replaceChildren();wrap.append(cleanupEntry());const card=button("", "all-card",()=>showTimeline());const label=node("div");label.append(node("strong","","כל המשימות"),node("small","","מסודרות לפי מועד"));card.append(label,node("b","",String(open.length)));wrap.append(card);
+// Bulk category organization deliberately operates on open tasks only, independently of life-mode filters.
+let bulkState=null,bulkUndo=null,bulkUndoTimer;
+function bulkOpenTasks(cat){return tasks.filter(t=>t.status!=="done"&&t.category===cat).sort((a,b)=>(a.dueAt??Infinity)-(b.dueAt??Infinity)||a.title.localeCompare(b.title,"he"))}
+function openBulk(source){
+ if(native&&!native.moveTaskCategories){tell("נדרשת גרסה מעודכנת");return}
+ if(!readTasks())return;
+ const sources=Object.keys(cats),preferred=source&&cats[source]?source:(sources.find(k=>bulkOpenTasks(k).length)||sources[0]);
+ bulkState={scope,source:preferred,ids:new Set(),step:0,destination:null};renderBulk();$("bulkDialog").showModal();
+}
+function bulkClearUndo(){clearTimeout(bulkUndoTimer);bulkUndo=null}
+function bulkUndoStrip(){
+ if(!bulkUndo||bulkUndo.scope!==scope||Date.now()>=bulkUndo.until)return null;
+ const strip=node("div","bulk-undo");const text=node("div");text.append(node("strong","",bulkUndo.count+" משימות הועברו"),node("small","",catText(bulkUndo.source)+" ← "+catText(bulkUndo.destination)));
+ strip.append(text,button("בטל העברה","bulk-undo-btn",undoBulk));return strip
+}
+function undoBulk(){
+ const u=bulkUndo;if(!u||u.scope!==scope||Date.now()>=u.until){bulkClearUndo();renderOverview();tell("חלון הביטול הסתיים");return}
+ try{
+  if(!readTasks())throw Error("לא ניתן לטעון משימות");
+  if(native)bridgeResult(native.undoTaskCategories(u.token,scope));
+  else{
+   if(!cats[u.source]||u.ids.some(id=>!tasks.some(t=>t.id===id&&t.category===u.destination&&t.updatedAt===u.timestamp)))throw Error("אחת המשימות השתנתה. לא בוצע ביטול חלקי.");
+   tasks=tasks.map(t=>u.ids.includes(t.id)?{...t,category:u.source,updatedAt:Date.now()}:t);localStorage.setItem(scoped("minddrop.preview"),JSON.stringify(tasks))
+  }
+  bulkClearUndo();refresh();tell("ההעברה בוטלה. המשימות חזרו ל"+catText(u.source));
+ }catch(e){tell(e.message||"לא ניתן לבטל את ההעברה")}
+}
+function renderBulk(){
+ const s=bulkState;if(!s||s.scope!==scope)return;
+ const body=$("bulkBody"),footer=$("bulkFooter"),steps=$("bulkSteps");body.replaceChildren();footer.replaceChildren();steps.replaceChildren();$("bulkError").textContent="";
+ for(const [i,name]of ["בחירת משימות","קטגוריית יעד","אישור"].entries()){const chip=node("span","bulk-step "+(i===s.step?"active":i<s.step?"passed":""),(i+1)+". "+name);if(i===s.step)chip.setAttribute("aria-current","step");steps.append(chip)}
+ const visible=bulkOpenTasks(s.source);
+ if(s.step===0){
+  s.ids=new Set([...s.ids].filter(id=>visible.some(t=>t.id===id)));
+  const label=node("label","bulk-source","מאיזו קטגוריה להעביר?"),select=node("select");select.id="bulkSource";select.setAttribute("aria-label","קטגוריית מקור");
+  for(const k of Object.keys(cats)){const o=node("option","",catText(k)+" · "+bulkOpenTasks(k).length);o.value=k;select.append(o)}select.value=s.source;
+  select.onchange=()=>{s.source=select.value;s.ids.clear();renderBulk()};label.append(select);body.append(label);
+  const bar=node("div","bulk-select-bar"),count=node("strong","",visible.length+" משימות פתוחות"),all=button("","bulk-select-all",()=>{s.ids=s.ids.size===visible.length?new Set():new Set(visible.map(t=>t.id));renderBulkSelection()});all.id="bulkSelectAll";all.disabled=!visible.length;bar.append(count,all);body.append(bar);
+  const list=node("div","bulk-list");list.id="bulkList";
+  if(!visible.length)list.append(node("div","bulk-empty","הכול מסודר כאן. בחר קטגוריה אחרת."));
+  for(const task of visible){
+   const row=node("label","bulk-task"),check=node("input");check.type="checkbox";check.checked=s.ids.has(task.id);check.dataset.task=task.id;check.setAttribute("aria-label","בחר "+task.title);
+   const title=node("div");title.append(node("strong","",task.title),node("small","",formatted(task.dueAt)+(task.sos?" · SOS":"")));row.append(check,title);check.onchange=()=>{if(check.checked)s.ids.add(task.id);else s.ids.delete(task.id);renderBulkSelection()};list.append(row);
+  }
+  body.append(list);
+  const summary=node("div","bulk-count");summary.id="bulkCount";
+  const primary=button("העבר לקטגוריה","primary",()=>{s.step=1;s.destination=null;renderBulk()});primary.id="bulkNext";footer.append(summary,primary);
+  function renderBulkSelection(){
+   summary.textContent=s.ids.size+" נבחרו";primary.disabled=!s.ids.size||s.ids.size>5000;all.textContent=s.ids.size===visible.length&&visible.length?"בטל בחירה":"בחר הכול";
+   all.setAttribute("aria-pressed",String(!!visible.length&&s.ids.size===visible.length));
+   for(const input of list.querySelectorAll('input[type=checkbox]')){input.checked=s.ids.has(input.dataset.task);input.closest("label").classList.toggle("selected",input.checked)}
+  }
+  renderBulkSelection();
+ }else if(s.step===1){
+  body.append(node("h3","bulk-question","לאן להעביר "+s.ids.size+" משימות?"),node("p","subtle","מקטגוריה "+catText(s.source)));
+  const grid=node("div","bulk-destinations");
+  for(const [k,c]of Object.entries(cats)){
+   if(k===s.source)continue;
+   const dest=button("","bulk-destination",()=>{s.destination=k;for(const b of grid.children){b.classList.toggle("selected",b.dataset.category===k);b.setAttribute("aria-pressed",String(b.dataset.category===k))}next.disabled=false});
+   dest.dataset.category=k;dest.classList.toggle("selected",s.destination===k);dest.setAttribute("aria-pressed",String(s.destination===k));dest.append(node("span","bulk-emoji",c.emoji),node("strong","",c.name),node("small","",bulkOpenTasks(k).length+" פתוחות"));grid.append(dest)
+  }
+  body.append(grid);
+  const next=button("המשך לאישור","primary",()=>{if(s.destination&&cats[s.destination]){s.step=2;renderBulk()}});next.id="bulkConfirmStep";next.disabled=!s.destination;footer.append(button("חזרה","secondary",()=>{s.step=0;renderBulk()}),next)
+ }else{
+  body.append(node("div","bulk-success-icon","↔"),node("h3","bulk-confirm-title","להעביר "+s.ids.size+" משימות?"));
+  const route=node("div","bulk-route");route.append(node("span","",catText(s.source)),node("span","bulk-arrow","←"),node("span","",catText(s.destination)));body.append(route,node("p","bulk-safe","רק הקטגוריה משתנה. כל המועדים, הצלצולים, העדיפויות והפירוט נשמרים."));
+  const confirm=button("אשר העברה","primary",()=>{
+   confirm.disabled=true;
+   try{
+    if(s.scope!==scope||!readTasks()||!cats[s.source]||!cats[s.destination]||s.source===s.destination||[...s.ids].some(id=>!tasks.some(t=>t.id===id&&t.category===s.source&&t.status!=="done")))throw Error("הרשימה השתנתה. סגור ופתח מחדש את המיון.");
+    const ids=[...s.ids],timestamp=Date.now();let token=null;
+    if(native){const result=bridgeResult(native.moveTaskCategories(JSON.stringify(ids.map(id=>({id,from:s.source}))),s.destination,scope));if(result.moved!==ids.length||!result.token)throw Error("לא ניתן לאמת את תוצאת ההעברה");token=result.token}
+    else{const updated=tasks.map(t=>s.ids.has(t.id)?{...t,category:s.destination,updatedAt:timestamp}:t);localStorage.setItem(scoped("minddrop.preview"),JSON.stringify(updated));tasks=updated}
+    bulkClearUndo();bulkUndo={scope,source:s.source,destination:s.destination,count:ids.length,ids,token,timestamp,until:Date.now()+300000};
+    bulkUndoTimer=setTimeout(()=>{bulkClearUndo();if(current==="overview")renderOverview()},300000);
+    $("bulkDialog").close();refresh();tell(ids.length+" משימות הועברו ל"+catText(s.destination));
+   }catch(e){$("bulkError").textContent=e.message||"ההעברה נכשלה";confirm.disabled=false}
+  });confirm.id="bulkConfirm";footer.append(button("חזרה","secondary",()=>{s.step=1;renderBulk()}),confirm)
+ }
+}
+$("closeBulk").onclick=()=>$("bulkDialog").close();
+$("bulkDialog").addEventListener("close",()=>{bulkState=null});
+function renderOverview(){const open=tasks.filter(t=>t.status!=="done"),display=open.filter(visibleMode),wrap=$("overviewBody");wrap.replaceChildren();wrap.append(cleanupEntry());const bulkStrip=bulkUndoStrip();if(bulkStrip)wrap.append(bulkStrip);const bulkEntry=button("","bulk-entry",()=>openBulk());bulkEntry.id="openBulk";const bulkLabel=node("div");bulkLabel.append(node("strong","","מיון מרובה"),node("small","","בחר כמה משימות והעבר אותן יחד"));bulkEntry.append(node("span","bulk-entry-icon","↔"),bulkLabel,node("span","bulk-entry-arrow","‹"));wrap.append(bulkEntry);const card=button("", "all-card",()=>showTimeline());const label=node("div");label.append(node("strong","","כל המשימות"),node("small","","מסודרות לפי מועד"));card.append(label,node("b","",String(open.length)));wrap.append(card);
  const categoryHeader=node("div","category-heading");categoryHeader.append(node("h3","section-label","הקטגוריות שלי"),button("＋ ניהול קטגוריות","category-manage",openCategories));wrap.append(categoryHeader);const grid=node("div","grid");for(const [k,c]of Object.entries(cats)){const count=display.filter(t=>t.category===k).length;if((mode==="work"&&k!=="work")||(mode==="home"&&!["home","personal"].includes(k))||((mode==="shabbat"||(mode==="auto"&&new Date().getDay()===6))&&k==="work"))continue;const tile=button("","category-card",()=>showTimeline(k));tile.dataset.category=k;const ico=node("span","tile-icon emoji-icon",c.emoji);ico.setAttribute("aria-hidden","true");tile.append(ico,node("b","",String(count)),node("strong","",c.name));grid.append(tile)}wrap.append(grid);wrap.append(node("h3","section-label","לפי עדיפות"));const pr=node("div","grid priority-grid");for(const[k,name]of Object.entries(priorities)){const tile=button("","category-card",()=>showTimeline("all",k));tile.append(node("div","stripe "+k),node("b","",String(display.filter(t=>t.priority===k).length)),node("strong","",name));pr.append(tile)}wrap.append(pr)}
 function groupLabel(t){if(!t.dueAt)return "ללא מועד מוגדר";const d=new Date(t.dueAt),n=new Date(),tom=new Date(n);tom.setDate(tom.getDate()+1);if(t.status!=="done"&&t.dueAt<n.getTime())return "באיחור";if(MindParser.dateKey(d)===MindParser.dateKey(n))return "היום";if(MindParser.dateKey(d)===MindParser.dateKey(tom))return "מחר";return d.toLocaleDateString("he-IL",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}
 function renderTimeline(){const attention=reviewable(false);$("timelineCleanup").replaceChildren();if(attention.length&&!completed){const c=button("", "cleanup-timeline",()=>cleanupStart(false,!!(cleanupSession&&MindCleanup.next(cleanupSession,tasks))));c.append(node("span","","✦  "+attention.length+" משימות מחכות להחלטה"),node("span","","ניקוי ראש  ›"));$("timelineCleanup").append(c)}const wrap=$("timelineBody");wrap.replaceChildren();const cat=$("filterCategory").value,pri=$("filterPriority").value;const filtered=tasks.filter(t=>(completed?t.status==="done":t.status!=="done")&&(cat==="all"||cat===t.category)&&(pri==="all"||pri===t.priority)).sort((a,b)=>(a.dueAt??Number.MAX_SAFE_INTEGER)-(b.dueAt??Number.MAX_SAFE_INTEGER)||b.createdAt-a.createdAt);if(!filtered.length){wrap.append(node("div","empty","אין כאן משימות כרגע. אפשר להוסיף משימה במסך השיחה."));return}
@@ -529,7 +611,7 @@ function renderCloud(){
  $("importLocal").classList.toggle("hidden",!signed||!cloud.guestCount);
  $("signedOut").classList.toggle("hidden",signed);$("signedIn").classList.toggle("hidden",!signed);
  $("signedInEmail").textContent=cloud.email||"";$("syncDetail").textContent=cloud.syncStatus||"";
- $("installedVersion").textContent=cloud.version||"3.9.4";
+ $("installedVersion").textContent=cloud.version||"3.9.5";
  $("accountNotice").textContent=cloud.notice||"";$("cloudNotice").textContent=cloud.notice||"";
  $("loginButton").disabled=!!cloud.busy||!native?.accountLogin;$("signupButton").disabled=$("loginButton").disabled;
  $("logoutButton").disabled=!!cloud.busy;$("checkUpdates").disabled=!!cloud.busy||!native?.checkUpdates;
@@ -543,8 +625,8 @@ function showImport(){if(!$("importDialog").open){$("importDescription").textCon
 window.cloudChanged=()=>{
  const old=cloud,prevScope=scope;cloud=getCloud();scope=cloud.scope||"guest";
  if(prevScope!==scope){
-  clearTimeout(aiRequest?.timer);aiRequest=null;renderAi();cleanupSession=null;clearUndo();$("actionFeedback").classList.add("hidden");
-  for(const id of ["editor","deleteConfirm","doneConfirm","categoriesDialog","categoryDeleteConfirm","moveCategoryDialog","accountDialog","setup","logoutDialog","importDialog","aiSetup","cleanupDate"])if($(id).open)$(id).close();
+  clearTimeout(aiRequest?.timer);aiRequest=null;renderAi();cleanupSession=null;clearUndo();bulkClearUndo();bulkState=null;$("actionFeedback").classList.add("hidden");
+  for(const id of ["editor","deleteConfirm","doneConfirm","categoriesDialog","categoryDeleteConfirm","moveCategoryDialog","bulkDialog","accountDialog","setup","logoutDialog","importDialog","aiSetup","cleanupDate"])if($(id).open)$(id).close();
   categoryKey="";readTasks();messages=safe("minddrop.chat",[]);pending=safe("minddrop.pending",null);theme=safe("minddrop.theme","system");mode=safe("minddrop.mode","auto");aiPreference=safe("minddrop.aiPreference","fast");aiEnabled=safe("minddrop.aiEnabled",true)!==false;renderAi();$("mode").value=mode;
   $("input").value="";resizeInput();applyTheme();changeScreen("chat");refresh();
   if(cloud.signedIn&&cloud.guestCount>0)showImport();

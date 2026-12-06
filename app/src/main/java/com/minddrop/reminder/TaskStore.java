@@ -43,6 +43,45 @@ final class TaskStore {
   if(!category.equals(task.optString("category"))){change(task,"category",category);change(task,"updatedAt",System.currentTimeMillis());put(c,task);}
   return task;
  }
+ // All selected tasks are validated against the reviewed category before one durable commit.
+ // Only category and its sync revision change; no alarm scheduler, status or due-date edits.
+ static synchronized JSONArray moveTaskCategories(Context c,String owner,JSONArray selected,String destination)throws JSONException{
+  requireScope(c,owner);
+  JSONArray plan=new JSONArray();
+  for(int i=0;i<selected.length();i++){
+   JSONObject item=selected.getJSONObject(i);
+   plan.put(new JSONObject().put("id",item.getString("id")).put("from",item.getString("from")).put("to",destination));
+  }
+  return applyCategoryMoves(c,owner,plan,false);
+ }
+ static synchronized JSONArray undoTaskCategories(Context c,String owner,JSONArray inverse)throws JSONException{
+  return applyCategoryMoves(c,owner,inverse,true);
+ }
+ private static JSONArray applyCategoryMoves(Context c,String owner,JSONArray plan,boolean undo)throws JSONException{
+  requireScope(c,owner);
+  if(plan.length()==0||plan.length()>5000)throw new IllegalArgumentException("יש לבחור בין משימה אחת ל-5000 משימות");
+  JSONObject available=categories(c), revisions=dirty(c,owner);
+  JSONArray stored=all(c,owner), inverse=new JSONArray();
+  Map<String,JSONObject> byId=new HashMap<>(), changes=new LinkedHashMap<>();
+  for(int i=0;i<stored.length();i++){JSONObject t=stored.optJSONObject(i);if(t!=null)byId.put(t.optString("id"),t);}
+  for(int i=0;i<plan.length();i++){
+   JSONObject item=plan.getJSONObject(i);String id=item.getString("id"),from=item.getString("from"),to=item.getString("to");
+   JSONObject task=byId.get(id);
+   if(id.isEmpty()||changes.containsKey(id)||from.equals(to)||!available.has(from)||!available.has(to)||task==null||!from.equals(task.optString("category"))||(!undo&&"done".equals(task.optString("status")))||(undo&&task.optLong("updatedAt",-1)!=item.getLong("expectedUpdatedAt")))
+    throw new IllegalArgumentException("אחת המשימות או הקטגוריות השתנתה. לא בוצעה העברה חלקית.");
+   changes.put(id,item);
+  }
+  long now=System.currentTimeMillis();
+  for(Map.Entry<String,JSONObject> entry:changes.entrySet()){
+   String id=entry.getKey();JSONObject t=byId.get(id), item=entry.getValue();
+   long timestamp=Math.max(now,t.optLong("updatedAt",0)+1);
+   change(t,"category",item.getString("to"));change(t,"updatedAt",timestamp);
+   if(!"guest".equals(owner))change(revisions,id,UUID.randomUUID().toString());
+   inverse.put(new JSONObject().put("id",id).put("from",item.getString("to")).put("to",item.getString("from")).put("expectedUpdatedAt",timestamp));
+  }
+  commit(c,owner,stored,revisions);
+  return inverse;
+ }
  static synchronized JSONObject deleteCategory(Context c,String owner,String category,int expectedCount){
   requireScope(c,owner);if("other".equals(category)||!categories(c).has(category))throw new IllegalArgumentException("לא ניתן למחוק את הקטגוריה");
   JSONObject registry=categorySettings(c,owner),revisions=dirty(c,owner);JSONArray tasks=all(c,owner);int count=0;

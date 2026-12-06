@@ -134,6 +134,28 @@ public class MainActivity extends Activity{
   @JavascriptInterface public String categories(){try{return TaskStore.categories(MainActivity.this).toString();}catch(Exception e){return categoryError(e);}}
   @JavascriptInterface public String createCategory(String name,String emoji,String who){try{return TaskStore.createCategory(MainActivity.this,who,name,emoji).toString();}catch(Exception e){return categoryError(e);}}
   @JavascriptInterface public String moveTaskCategory(String id,String category,String who){try{JSONObject result=TaskStore.moveTaskCategory(MainActivity.this,who,id,category);if(cloud!=null)timer.post(()->cloud.sync());return result.toString();}catch(Exception e){return categoryError(e);}}
+  private String bulkUndoToken,bulkUndoScope;
+  private JSONArray bulkUndoPlan;
+  private long bulkUndoUntil;
+  @JavascriptInterface public String moveTaskCategories(String raw,String destination,String who){
+   synchronized(TaskStore.class){try{
+    if(raw==null||raw.length()>2000000)throw new IllegalArgumentException("רשימה גדולה מדי");
+    JSONArray inverse=TaskStore.moveTaskCategories(MainActivity.this,who,new JSONArray(raw),destination);
+    bulkUndoToken=UUID.randomUUID().toString();bulkUndoScope=who;bulkUndoPlan=inverse;bulkUndoUntil=SystemClock.elapsedRealtime()+300000L;
+    if(cloud!=null)timer.post(()->cloud.sync());
+    return new JSONObject().put("moved",inverse.length()).put("token",bulkUndoToken).toString();
+   }catch(Exception e){return categoryError(e);}}
+  }
+  @JavascriptInterface public String undoTaskCategories(String token,String who){
+   synchronized(TaskStore.class){try{
+    if(bulkUndoPlan==null||!Objects.equals(bulkUndoToken,token)||!Objects.equals(bulkUndoScope,who)||!TaskStore.scope(MainActivity.this).equals(who)||SystemClock.elapsedRealtime()>bulkUndoUntil)
+     throw new IllegalArgumentException("חלון הביטול הסתיים, או שהחשבון השתנה");
+    JSONArray inverse=TaskStore.undoTaskCategories(MainActivity.this,who,bulkUndoPlan);
+    bulkUndoPlan=null;bulkUndoToken=null;
+    if(cloud!=null)timer.post(()->cloud.sync());
+    return new JSONObject().put("restored",inverse.length()).toString();
+   }catch(Exception e){return categoryError(e);}}
+  }
   @JavascriptInterface public String deleteCategory(String id,String who,int count){try{JSONObject result=TaskStore.deleteCategory(MainActivity.this,who,id,count);if(cloud!=null)timer.post(()->cloud.sync());return result.toString();}catch(Exception e){return categoryError(e);}}
 
   @JavascriptInterface public String accountState(){return cloud.state().toString();}

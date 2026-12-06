@@ -2,6 +2,10 @@
 
 This records the application milestones rather than an exhaustive commit list. Versions are beta releases or development milestones; a source milestone does not imply public APK distribution or physical device certification.
 
+## 3.9.5-beta.1 - 2026-12-06
+- Add bulk category organization from Bird's-eye view: select a subset or all open tasks in a source category, choose a destination, review and commit together, with a five-minute undo window. Stale selections fail without a partial move; alarms and all other fields remain unchanged.
+- Isolate the left-to-right mindDrop wordmark and highlight only the capital D. The official name, app ID and installer filename remain unchanged.
+
 ## 3.9.4-beta.1 - 2026-12-06
 - Share the installed, signed single APK as MindDrop.apk from settings or the launcher shortcut, via a narrowly scoped read-only URI grant. Split installations use the public download link instead. Android's built-in package sharing may still use its internal base.apk name.
 

@@ -282,5 +282,61 @@ for(const [input,count] of [
  else assert.deepEqual(tasks.slice(-count).map(t=>t.title),['קפה','טיול','עבודה']);
 }
 assert.deepEqual(errors,[]);
+// Bulk category workflow: all 13, subset toggle, review, one bridge call, undo and a stale-selection error.
+const categoryBulkPage=await browser.newPage({viewport:{width:320,height:568},deviceScaleFactor:1,isMobile:true,hasTouch:true,reducedMotion:"reduce"});
+const categoryBulkErrors=[];categoryBulkPage.on('pageerror',err=>categoryBulkErrors.push(err.message));
+await categoryBulkPage.addInitScript(()=>{
+ const now=Date.now();
+ let tasks=Array.from({length:13},(_,i)=>({id:'bulk-'+i,title:'משימת בדיקה '+(i+1),details:'פירוט '+i,category:'other',priority:i%2?'important':'urgent',status:'open',dueAt:now+86400000+i*60000,remind:true,alarmState:'scheduled',sos:i===0,createdAt:now,updatedAt:now}));
+ tasks.push({...tasks[0],id:'closed',status:'done',remind:false});
+ const initial=JSON.parse(JSON.stringify(tasks));let inverse=null;
+ window.bulkInitial=initial;window.bulkCalls=0;window.bulkUndos=0;
+ window.MindDropNative={
+  tasks:()=>JSON.stringify(tasks),permissions:()=>JSON.stringify({exact:true,notifications:true,fullScreen:true}),setTheme:()=>{},
+  moveTaskCategories:(raw,dest,scope)=>{
+   window.bulkCalls++;const selected=JSON.parse(raw);
+   if(scope!=='guest'||selected.some(x=>!tasks.some(t=>t.id===x.id&&t.category===x.from&&t.status!=='done')))return JSON.stringify({error:'משימה השתנתה'});
+   inverse=selected;tasks=tasks.map(t=>selected.some(x=>x.id===t.id)?{...t,category:dest,updatedAt:t.updatedAt+1}:t);return JSON.stringify({moved:selected.length,token:'bulk-token'});
+  },
+  undoTaskCategories:(token,scope)=>{window.bulkUndos++;if(token!=='bulk-token'||scope!=='guest'||!inverse)return JSON.stringify({error:'אין פעולה לביטול'});tasks=tasks.map(t=>inverse.some(x=>x.id===t.id)?{...t,category:inverse.find(x=>x.id===t.id).from,updatedAt:t.updatedAt+1}:t);const count=inverse.length;inverse=null;return JSON.stringify({restored:count})}
+ };
+ window.staleBulk=()=>{tasks=tasks.map(t=>t.id==='bulk-0'?{...t,category:'home'}:t)};
+});
+await categoryBulkPage.goto(pathToFileURL(path.join(__dirname,'../app/src/main/assets/index.html')).href);
+assert.equal(await categoryBulkPage.locator('.brand-wordmark').textContent(),'mindDrop');
+assert.equal(await categoryBulkPage.locator('.brand-wordmark').evaluate(el=>getComputedStyle(el).direction),'ltr');
+assert.equal(await categoryBulkPage.locator('.brand-d').count(),1);
+await categoryBulkPage.locator('nav button[data-screen=overview]').click();
+await categoryBulkPage.locator('#openBulk').click();
+assert.equal(await categoryBulkPage.locator('#bulkSource').inputValue(),'other');
+assert.equal(await categoryBulkPage.locator('#bulkList input').count(),13);
+assert.equal(await categoryBulkPage.locator('#bulkNext').isDisabled(),true);
+await categoryBulkPage.locator('#bulkSelectAll').click();assert.match(await categoryBulkPage.locator('#bulkCount').textContent(),/13/);
+await categoryBulkPage.locator('#bulkList input').first().uncheck();assert.match(await categoryBulkPage.locator('#bulkCount').textContent(),/12/);
+await categoryBulkPage.locator('#bulkSelectAll').click();assert.match(await categoryBulkPage.locator('#bulkCount').textContent(),/13/);
+assert.ok(await categoryBulkPage.locator('#bulkFooter').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight));
+if(shot)await categoryBulkPage.screenshot({path:path.join(shot,'minddrop-bulk-selection.png')});
+await categoryBulkPage.locator('#bulkNext').click();
+await categoryBulkPage.locator('.bulk-destination[data-category=work]').click();
+await categoryBulkPage.locator('#bulkConfirmStep').click();
+assert.equal(await categoryBulkPage.evaluate(()=>window.bulkCalls),0);
+assert.match(await categoryBulkPage.locator('.bulk-confirm-title').textContent(),/13/);
+if(shot)await categoryBulkPage.screenshot({path:path.join(shot,'minddrop-bulk-confirm.png')});
+await categoryBulkPage.locator('#bulkConfirm').click();
+assert.equal(await categoryBulkPage.evaluate(()=>window.bulkCalls),1);
+assert.equal(await categoryBulkPage.locator('#bulkDialog').isVisible(),false);
+const bulkMoved=await categoryBulkPage.evaluate(()=>JSON.parse(window.MindDropNative.tasks()));
+const bulkInitial=await categoryBulkPage.evaluate(()=>window.bulkInitial);
+assert.equal(bulkMoved.filter(t=>t.category==='work').length,13);
+assert.equal(bulkMoved.find(t=>t.id==='closed').category,'other');
+for(const t of bulkMoved){const before=bulkInitial.find(v=>v.id===t.id);assert.deepEqual({...t,category:before.category,updatedAt:before.updatedAt},before)}
+await categoryBulkPage.getByRole('button',{name:'בטל העברה'}).click();
+assert.equal(await categoryBulkPage.evaluate(()=>window.bulkUndos),1);
+assert.equal(await categoryBulkPage.evaluate(()=>JSON.parse(window.MindDropNative.tasks()).filter(t=>t.category==='other').length),14);
+await categoryBulkPage.locator('#openBulk').click();await categoryBulkPage.locator('#bulkSelectAll').click();await categoryBulkPage.locator('#bulkNext').click();await categoryBulkPage.locator('.bulk-destination[data-category=work]').click();await categoryBulkPage.locator('#bulkConfirmStep').click();
+await categoryBulkPage.evaluate(()=>window.staleBulk());await categoryBulkPage.locator('#bulkConfirm').click();
+assert.equal(await categoryBulkPage.evaluate(()=>window.bulkCalls),1);assert.match(await categoryBulkPage.locator('#bulkError').textContent(),/הרשימה השתנתה/);
+assert.deepEqual(categoryBulkErrors,[]);
+await categoryBulkPage.close();
 await browser.close();console.log('UI smoke passed: chat intent, follow-up, task creation, safe layout, reduced keyboard height, 320px editor, category overview, timeline, dark mode.');
 })().catch(e=>{console.error(e);process.exit(1)});
