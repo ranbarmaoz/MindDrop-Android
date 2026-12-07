@@ -33,7 +33,7 @@ await page.locator('#alarmNow').getByRole('button',{name:'הסר מהמסך'}).c
 // Global quiet switch is discoverable, suppresses all active/future presentations and never restores a dismissed card.
 await page.evaluate(()=>window.mockAlarm());assert.ok(await page.locator('#alarmNow').isVisible());
 await page.locator('#alarmNow').getByRole('button',{name:'מצב שקט מוחלט',exact:true}).click();assert.ok(!await page.locator('#alarmNow').isVisible());
-assert.equal(await page.locator('#quietToggle').getAttribute('aria-checked'),'true');assert.match(await page.locator('#quietLabel').textContent(),/אין התראות/);
+assert.equal(await page.locator('#quietToggle').getAttribute('aria-checked'),'true');assert.match(await page.locator('#quietLabel').textContent(),/צלצולים מושבתים/);assert.match(await page.locator("#quietSettingsInfo").textContent(),/שעה, שעתיים ושלוש שעות/);
 await page.evaluate(()=>window.mockAlarm(true));assert.ok(!await page.locator('#alarmNow').isVisible());
 await page.locator('#settings').click();assert.ok(await page.locator('#tryAlarm').isDisabled());assert.ok(await page.locator('#previewTone').isDisabled());await page.locator('#closeSetup').click();
 if(shot)await page.screenshot({path:path.join(shot,'minddrop-global-quiet.png')});

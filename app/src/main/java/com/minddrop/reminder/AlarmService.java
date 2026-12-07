@@ -18,7 +18,7 @@ public class AlarmService extends Service {
    service.watchdog.removeCallbacks(service.safetyCheck);service.stopSound();service.sessionStarted=-1;running=false;handling=false;presenting=false;
    if(service.overlay!=null)try{service.overlay.clear();}catch(Exception ignored){}try{service.stopForeground(STOP_FOREGROUND_REMOVE);}catch(Exception ignored){}service.stopSelf();
   }else try{c.stopService(new Intent(c,AlarmService.class));}catch(Exception ignored){}
-  NotificationManager manager=c.getSystemService(NotificationManager.class);if(manager!=null)manager.cancelAll();
+  NotificationManager manager=c.getSystemService(NotificationManager.class);if(manager!=null){manager.cancel(NOTIFICATION_ID);manager.cancel(FALLBACK_ID);}
  }
  static boolean active(){return handling;}
  static void refreshPresentation(Context c){

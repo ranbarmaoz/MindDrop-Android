@@ -67,10 +67,10 @@ public class MainActivity extends Activity{
    getWindow().getDecorView().setSystemUiVisibility(dark?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
   }
  }
- @Override protected void onResume(){super.onResume();foreground=true;showAlarmCard();AlarmScheduler.reconcilePermissions(this);AlarmService.resumePresentation(this);if(web!=null)web.post(()->web.evaluateJavascript("window.refreshFromNative && window.refreshFromNative()",null));if(cloud!=null){cloud.sync();cloud.checkUpdate(false);}timer.removeCallbacks(periodic);timer.postDelayed(periodic,30000);}
+ @Override protected void onResume(){super.onResume();foreground=true;showAlarmCard();QuietReminder.reconcile(this);AlarmScheduler.reconcilePermissions(this);AlarmService.resumePresentation(this);if(web!=null)web.post(()->web.evaluateJavascript("window.refreshFromNative && window.refreshFromNative()",null));if(cloud!=null){cloud.sync();cloud.checkUpdate(false);}timer.removeCallbacks(periodic);timer.postDelayed(periodic,30000);}
  @Override protected void onPause(){foreground=false;AlarmTone.stopPreview();if(localAlarmCard!=null)localAlarmCard.clear();timer.removeCallbacks(periodic);super.onPause();}
  @Override protected void onDestroy(){AlarmTone.stopPreview();if(localAlarmCard!=null)localAlarmCard.destroy();try{unregisterReceiver(presentationReceiver);}catch(Exception ignored){}if(localAi!=null)localAi.shutdown();super.onDestroy();}
- @Override public void onRequestPermissionsResult(int r,String[] p,int[] grants){super.onRequestPermissionsResult(r,p,grants);AlarmScheduler.reconcilePermissions(this);if(web!=null)web.evaluateJavascript("window.refreshFromNative && window.refreshFromNative()",null);}
+ @Override public void onRequestPermissionsResult(int r,String[] p,int[] grants){super.onRequestPermissionsResult(r,p,grants);QuietReminder.reconcile(this);AlarmScheduler.reconcilePermissions(this);if(web!=null)web.evaluateJavascript("window.refreshFromNative && window.refreshFromNative()",null);}
  private void setup(){if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){if(!shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)&&getPreferences(MODE_PRIVATE).getBoolean("notificationsAsked",false)){startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));return;}getPreferences(MODE_PRIVATE).edit().putBoolean("notificationsAsked",true).apply();requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},NOTIFY);return;}
   if(!AlarmScheduler.notificationsAllowed(this)){startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));return;}
   if(!AlarmScheduler.exactAllowed(this)&&Build.VERSION.SDK_INT>=31){startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:"+getPackageName())));return;}
@@ -94,6 +94,7 @@ public class MainActivity extends Activity{
   @JavascriptInterface public void stopAlarmTonePreview(){runOnUiThread(AlarmTone::stopPreview);}
   @JavascriptInterface public void shareMindDrop(){runOnUiThread(()->InstallerShare.shareLink(MainActivity.this));}
   @JavascriptInterface public void shareInstallerApk(){runOnUiThread(()->InstallerShare.share(MainActivity.this));}
+  @JavascriptInterface public boolean quietReminderAvailable(){return QuietReminder.notificationsAllowed(MainActivity.this);}
   @JavascriptInterface public boolean globalMute(){return AlarmMute.isMuted(MainActivity.this);}
   @JavascriptInterface public void setGlobalMute(boolean muted){runOnUiThread(()->{
    boolean ok=false;try{ok=AlarmMute.set(MainActivity.this,muted);}catch(Exception ignored){}

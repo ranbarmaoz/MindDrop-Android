@@ -2,6 +2,10 @@
 
 This records the application milestones rather than an exhaustive commit list. Versions are beta releases or development milestones; a source milestone does not imply public APK distribution or physical device certification.
 
+## 3.9.6-beta.1 - 2026-12-07
+- While global quiet mode remains active, schedule silent device notifications at one, two and three hours. Each offers explicit resume or keep muted; no automatic unmute, no task content, no backlog flood, and no scheduling after the third checkpoint. Restore on restart/upgrade and cancel on unmute.
+- Keep the LTR mindDrop wordmark and set the Android launcher label to mindDrop. Preserve all 3.9.5 bulk category changes.
+
 ## 3.9.5-beta.1 - 2026-12-06
 - Add bulk category organization from Bird's-eye view: select a subset or all open tasks in a source category, choose a destination, review and commit together, with a five-minute undo window. Stale selections fail without a partial move; alarms and all other fields remain unchanged.
 - Isolate the left-to-right mindDrop wordmark and highlight only the capital D. The official name, app ID and installer filename remain unchanged.

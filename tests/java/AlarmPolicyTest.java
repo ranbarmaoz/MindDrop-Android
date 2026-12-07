@@ -54,6 +54,20 @@ public final class AlarmPolicyTest {
   date.clear();date.set(2027,java.util.Calendar.JANUARY,31,15,45,0);
   check(AlarmDelay.absolute(base,"31.01.2027","15:45")==date.getTimeInMillis(),"exact future date");
   for(String[] invalid:new String[][]{{"31.02.2027","15:45"},{"31.01.2027","24:00"},{"30.01.2026","15:45"},{"31.01.2027","5:00"},{"31.01.2027","15:45x"},{"","15:45"}}){boolean rejected=false;try{AlarmDelay.absolute(base,invalid[0],invalid[1]);}catch(IllegalArgumentException e){rejected=true;}check(rejected,"strict invalid/past date "+invalid[0]+" "+invalid[1]);}
+  long quietStart=1700000000000L,hour=QuietReminderPolicy.HOUR;
+  check(QuietReminderPolicy.due(quietStart,quietStart+hour-1)==0,"not early");
+  check(QuietReminderPolicy.due(quietStart,quietStart+hour)==1,"hour one");
+  check(QuietReminderPolicy.due(quietStart,quietStart+2*hour)==2,"hour two");
+  check(QuietReminderPolicy.due(quietStart,quietStart+3*hour)==3,"hour three");
+  check(QuietReminderPolicy.due(quietStart,quietStart+100*hour)==3,"no fourth notification");
+  check(QuietReminderPolicy.due(quietStart,quietStart-1)==0,"clock moved backward");
+  check(QuietReminderPolicy.next(0)==1&&QuietReminderPolicy.next(1)==2&&QuietReminderPolicy.next(2)==3&&QuietReminderPolicy.next(3)>3,"one scheduled checkpoint per step");
+  check(QuietReminderPolicy.at(quietStart,1)==quietStart+hour&&QuietReminderPolicy.at(quietStart,2)==quietStart+2*hour&&QuietReminderPolicy.at(quietStart,3)==quietStart+3*hour,"all relative to mute, not prior delivery");
+  check(QuietReminderPolicy.at(quietStart,4)==Long.MAX_VALUE,"no fourth scheduling");
+  check(!QuietReminderPolicy.matches(false,"a","a"),"unmuted state blocks stale delivery");
+  check(!QuietReminderPolicy.matches(true,"b","a"),"old session blocked");
+  check(!QuietReminderPolicy.actionable(true,"a","a",2,1),"old action blocked");
+  check(QuietReminderPolicy.actionable(true,"a","a",3,3),"current last action allowed");
   System.out.println("Alarm delivery, floating presentation, bounded playback and global quiet policy: all checks passed");
  }
  private static void check(boolean ok,String message){if(!ok)throw new AssertionError(message);}

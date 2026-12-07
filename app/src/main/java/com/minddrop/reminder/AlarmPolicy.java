@@ -49,3 +49,23 @@ final class AlarmDelay {
  }
  private AlarmDelay(){}
 }
+
+
+/** Pure relative checkpoint policy: at most three per quiet session. */
+final class QuietReminderPolicy {
+ static final long HOUR=3600000L;
+ static final int LAST=3;
+ private QuietReminderPolicy(){}
+ static int due(long start,long now){
+  if(start<=0||now<start)return 0;
+  return (int)Math.min(LAST,(now-start)/HOUR);
+ }
+ static int next(int delivered){return Math.max(0,Math.min(LAST,delivered))+1;}
+ static long at(long start,int step){return step>=1&&step<=LAST?start+step*HOUR:Long.MAX_VALUE;}
+ static boolean matches(boolean muted,String current,String incoming){
+  return muted&&current!=null&&!current.isEmpty()&&current.equals(incoming);
+ }
+ static boolean actionable(boolean muted,String current,String incoming,int delivered,int step){
+  return matches(muted,current,incoming)&&step>=1&&step<=LAST&&step==delivered;
+ }
+}

@@ -9,7 +9,7 @@ let categoryKey="",categoryDelete=null,moveTarget=null,doneTarget=null;
 
 const priorities={urgent:"דחוף וחשוב",important:"חשוב אבל לא דחוף",low:"לא קריטי"};
 const statusNames={muted:"מושתק במצב שקט",scheduled:"צלצול מתוזמן",ringing:"מצלצל כעת",stopped:"הצלצול נעצר",cancelled:"התזכורת בוטלה",permission:"נדרשת הרשאה להפעלת צלצול",failed:"הצלצול לא תוזמן",missed:"מועד הצלצול חלף",none:"לא הוגדר צלצול"};
-function getCloud(){try{return native?.accountState?JSON.parse(native.accountState()):{scope:"guest",signedIn:false,version:"3.9.5",guestCount:0}}catch{return {scope:"guest",signedIn:false,version:"3.9.5",guestCount:0}}}
+function getCloud(){try{return native?.accountState?JSON.parse(native.accountState()):{scope:"guest",signedIn:false,version:"3.9.6",guestCount:0}}catch{return {scope:"guest",signedIn:false,version:"3.9.6",guestCount:0}}}
 let cloud=getCloud(),scope=cloud.scope||"guest",importPending=false;
 const scoped=(key,who=scope)=>who==="guest"?key:who+"."+key;
 const safe=(key,def,who=scope)=>{try{return JSON.parse(localStorage.getItem(scoped(key,who))||"null")??def}catch{return def}};
@@ -493,9 +493,11 @@ let globalMuted=false,quietBusy=false,quietTimer=null;
 function renderQuiet(){
  try{globalMuted=native?.globalMute?!!native.globalMute():!!permissions.muted}catch{}
  $("quietBar").dataset.muted=String(globalMuted);$("quietToggle").setAttribute("aria-checked",String(globalMuted));
- $("quietLabel").textContent=globalMuted?"מצב שקט · אין התראות":"צלצולים והתראות פעילים";
+ $("quietLabel").textContent=globalMuted?"מצב שקט · צלצולים מושבתים":"צלצולים והתראות פעילים";
  $("quietAction").textContent=globalMuted?"בטל השתקה":"השתק הכל";
  $("quietSettings").textContent=globalMuted?"בטל השתקה":"השתק הכל";
+ const canCheck=typeof native?.quietReminderAvailable!=="function"||native.quietReminderAvailable();
+ $("quietSettingsInfo").textContent="משתיק צלצולים, התראות משימות, רטט וצלילי פעולות. אם ההשתקה נשארת פעילה, תישלח תזכורת שקטה לאחר שעה, שעתיים ושלוש שעות. ההשתקה תסתיים רק בהסכמתך."+(!canCheck?" כדי לקבל את התזכורות על ההשתקה יש לאפשר התראות בהגדרות המכשיר.":"");
  $("quietToggle").disabled=!native?.setGlobalMute||quietBusy;$("quietSettings").disabled=$("quietToggle").disabled;if($("setup").open)renderTone();
 }
 function toggleQuiet(){
@@ -504,7 +506,7 @@ function toggleQuiet(){
  quietTimer=setTimeout(()=>{quietBusy=false;refresh();tell("בדוק שמצב השקט השתנה.")},3000);
  try{native.setGlobalMute(!globalMuted)}catch{clearTimeout(quietTimer);quietBusy=false;renderQuiet();tell("לא ניתן לשנות את מצב השקט.")}
 }
-window.globalMuteChanged=ok=>{clearTimeout(quietTimer);quietBusy=false;refresh();if(!ok)tell("לא ניתן היה להשלים את שינוי מצב השקט.");else tell(globalMuted?"מצב שקט מופעל. אין צלילים או התראות.":"ההתראות העתידיות חזרו לפעול.")};
+window.globalMuteChanged=ok=>{clearTimeout(quietTimer);quietBusy=false;refresh();if(!ok)tell("לא ניתן היה להשלים את שינוי מצב השקט.");else tell(globalMuted?"מצב שקט הופעל. יופיעו רק תזכורות שקטות על ההשתקה.":"ההתראות העתידיות חזרו לפעול.")};
 // Sound selection is device-wide and independent of the account and chat.
 let tonePreviewActive=false,tonePreviewTimer=null;
 function stopTonePreview(){
@@ -611,7 +613,7 @@ function renderCloud(){
  $("importLocal").classList.toggle("hidden",!signed||!cloud.guestCount);
  $("signedOut").classList.toggle("hidden",signed);$("signedIn").classList.toggle("hidden",!signed);
  $("signedInEmail").textContent=cloud.email||"";$("syncDetail").textContent=cloud.syncStatus||"";
- $("installedVersion").textContent=cloud.version||"3.9.5";
+ $("installedVersion").textContent=cloud.version||"3.9.6";
  $("accountNotice").textContent=cloud.notice||"";$("cloudNotice").textContent=cloud.notice||"";
  $("loginButton").disabled=!!cloud.busy||!native?.accountLogin;$("signupButton").disabled=$("loginButton").disabled;
  $("logoutButton").disabled=!!cloud.busy;$("checkUpdates").disabled=!!cloud.busy||!native?.checkUpdates;
