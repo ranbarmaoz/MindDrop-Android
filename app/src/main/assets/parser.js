@@ -23,14 +23,30 @@ function findRelative(text,now){
  if(/^חודש/.test(unit))return {date:months(now,n),match:m[0]};
  return {date:months(now,n*12),match:m[0]};
 }
+// User-facing calendar convention: "הבא" means the occurrence after the nearest weekday
+// (today counts as the nearest occurrence if it is that weekday). "הקרוב" means the nearest.
+// Use local calendar days, never a fixed millisecond offset across a daylight-saving change.
+const weekdays=["ראשון","שני","שלישי","רביעי","חמישי","שישי","שבת"];
+const weekdayWord="(?:"+weekdays.join("|")+")";
+const weekdayQualifier="(?:הבא(?:ה)?|הקרוב(?:ה)?)";
+const weekdayPattern="(?:(?:(?:ליום|ביום|יום)\\s+|[בל]\\s*)"+weekdayWord+"(?:\\s+"+weekdayQualifier+")?|"+weekdayWord+"\\s+"+weekdayQualifier+")";
+// Inside a full task title, prefer explicit day syntax or a qualifier so "לשני הילדים" is not a date.
+const weekdayEmbeddedPattern="(?:(?:ליום|ביום|יום)\\s+"+weekdayWord+"(?:\\s+"+weekdayQualifier+")?|(?:[בל]\\s*)?"+weekdayWord+"\\s+"+weekdayQualifier+")";
+function findWeekday(text,now){
+ const m=text.match(new RegExp("(?:^|[\\s,;:])("+weekdayPattern+")(?=$|[\\s,;:.!?-])"));
+ if(!m)return null;
+ const parts=m[1].match(new RegExp("("+weekdayWord+")(?:\\s+("+weekdayQualifier+"))?$"));
+ if(!parts)return null;
+ const next=!!parts[2]?.startsWith("הבא"),delta=(weekdays.indexOf(parts[1])-now.getDay()+7)%7;
+ return {date:days(now,delta+(next?7:0)),match:m[1],weekday:true,nextWeekday:next};
+}
+function formatDate(d){return "יום "+weekdays[d.getDay()]+" "+[String(d.getDate()).padStart(2,"0"),String(d.getMonth()+1).padStart(2,"0"),d.getFullYear()].join(".")}
 function findDate(text,now){
  const r=findRelative(text,now);if(r)return r;
  let m=text.match(/(?:ב-?\s*)?(\d{1,2})[./](\d{1,2})(?:[./](\d{2,4}))?(?!\d)/);
  if(m){let yr=m[3]?Number(m[3]):now.getFullYear();if(yr<100)yr+=2000;let d=new Date(yr,Number(m[2])-1,Number(m[1]));if(d.getDate()!==Number(m[1])||d.getMonth()!==Number(m[2])-1)return {invalid:true,match:m[0]};if(!m[3]&&d<day(now))d=new Date(yr+1,d.getMonth(),d.getDate());return {date:d,match:m[0]}}
  m=text.match(/מחרתיים|מחר|היום|הערב|הלילה/);if(m)return {date:days(now,m[0]==="מחרתיים"?2:m[0]==="מחר"?1:0),match:m[0]};
- const names=["ראשון","שני","שלישי","רביעי","חמישי","שישי","שבת"];m=text.match(/(?:ביום|יום|ביום\s+|ב)\s*(ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת)(?:\s+הבא)?/);
- if(m){let diff=(names.indexOf(m[1])-now.getDay()+7)%7;if(!diff&&m[0].includes("הבא"))diff=7;return {date:days(now,diff),match:m[0],weekday:true}}
- return null;
+ return findWeekday(text,now);
 }
 function findTime(text,allowBare=false){
  let m=text.match(/(?:בשעה\s*|ב-?\s*)?(\d{1,2}):(\d{2})(?!\d)/);if(m){let h=Number(m[1]),min=Number(m[2]);if(h>23||min>59)return {invalid:true,match:m[0]};if(/בערב|אחר הצהריים|אחה.?צ|בלילה/.test(text)&&h<12)h+=12;return {h,min,match:m[0]}}
@@ -133,11 +149,11 @@ function parse(input,now=new Date(),pending=null){
   const questions=[];
   if(needsDate&&needsTime)questions.push("באיזה יום ובאיזו שעה להזכיר לך?");
   else if(needsDate)questions.push("באיזה יום להזכיר לך?");
-  else if(needsTime)questions.push("באיזו שעה להזכיר לך?");
+  else if(needsTime)questions.push(base.date?"זיהיתי את התאריך ל"+formatDate(new Date(base.date))+". באיזו שעה להזכיר לך?":"באיזו שעה להזכיר לך?");
   if(needsDetails)questions.push("מה חשוב שאכתוב בפירוט של ״"+base.title+"״?");
   return ask(state,questions.join(" "));
  }
  return taskResult(state,at,!!base.time?.tentative);
 }
-const api={parse,classify,dateKey,normalize,number,findDate,findTime,greeting};if(typeof module!=="undefined")module.exports=api;else root.MindParser=api;
+const api={parse,classify,dateKey,normalize,number,findDate,findWeekday,weekdayPattern,weekdayEmbeddedPattern,formatDate,findTime,greeting};if(typeof module!=="undefined")module.exports=api;else root.MindParser=api;
 })(typeof window!=="undefined"?window:globalThis);

@@ -8,7 +8,7 @@
   [Download the latest signed Android APK](https://is.gd/minddrop)
 
   [![Android CI](https://github.com/ranbarmaoz/MindDrop-Android/actions/workflows/android.yml/badge.svg?branch=main)](https://github.com/ranbarmaoz/MindDrop-Android/actions/workflows/android.yml)
-  ![Version](https://img.shields.io/badge/version-3.9.6--beta.1-7864D8)
+  ![Version](https://img.shields.io/badge/version-3.9.7--beta.1-7864D8)
   ![Android](https://img.shields.io/badge/Android-8.1%2B-3DDC84?logo=android&logoColor=white)
   ![Java](https://img.shields.io/badge/Java-17-ED8B00)
   ![Kotlin](https://img.shields.io/badge/Kotlin-2.3.21-7F52FF?logo=kotlin&logoColor=white)
@@ -25,7 +25,7 @@ The project is designed around three principles:
 
 - **Capture first.** Write or dictate an idea in ordinary language; refine it only as much as necessary.
 - **Make reminders actionable.** Keep task title, details, timing, category and priority together, with native reminder controls.
-- **Keep the user in control.** Explicit confirmation, reversible cleanup, optional inference, private account data and an emergency quiet switch.
+- **Keep the user in control.** Explicit confirmation, reversible cleanup, optional inference, private account data and a quiet switch that stops sound and vibration without hiding scheduled task reminders.
 
 ## Features
 
@@ -46,7 +46,7 @@ The project is designed around three principles:
 
 - Capture several tasks in one numbered or bulleted list, review proposed categories, priorities and descriptions together, and resolve only missing scheduling information. One explicit approval saves the separate tasks.
 - Open the compact chat tips button for copyable command examples. Rotating tips are interface hints, not stored chat messages.
-- Include `SOS` in a task to mark it automatically. A distinct badge, subtle animation and native reminder label highlight it. SOS does not bypass quiet mode, alarm safety limits or platform permissions.
+- Include `SOS` in a task to mark it automatically. A distinct badge, subtle animation and native reminder label highlight it. SOS remains visible in quiet mode, without sound or vibration. It does not bypass alarm safety limits or platform permissions.
 
 - Reschedule directly from the alarm: short snooze presets, relative durations (minutes to years), or an exact date and time.
 

@@ -35,3 +35,25 @@ test('expired past times identified rather than shifted',()=>{let r=advance(list
 test('single complete request requires review; elapsed time cannot be committed',()=>{let r=advance('תזכיר לי עוד שתי דקות לקרוא ספר על מערכים תאלתר',now);assert.equal(r.pending.phase,'review');r=advance('כן',new Date(now.getTime()+180000),r.pending);assert.equal(r.kind,'reply');assert.equal(r.pending.phase,'clarify')});
 test('review allows individual replacement without dropping other tasks',()=>{let r=advance('צור לי 2 משימות למחר:\n1. 10:00 - לקרוא ספר\n2. 11:00 - לשלוח מייל',now);r=advance('השתמש בכותרות כפירוט',now,r.pending);r=advance('תאלתר',now,r.pending);r=advance('ערוך משימה 2',now,r.pending);assert.equal(r.pending.phase,'edit');assert.equal(r.pending.items.length,2);r=advance('מחר ב-15:00 לשלוח מייל בנושא השיעור',now,r.pending);assert.equal(r.pending.phase,'review');assert.equal(new Date(r.pending.items[1].task.dueAt).getHours(),15);assert.equal(r.pending.items[0].task.title,'לקרוא ספר')});
 test('shared weekday mismatch refuses to guess',()=>{const r=advance('צור לי 2 משימות ליום שישי 03.12.2026:\n1. 12:00 - לקרוא ספר\n2. 13:00 - לקנות חלב',now);assert.equal(r.pending,null);assert.match(r.text,/אינם תואמים/)});
+
+test('weekday next is one calendar week after nearest; coming is nearest, across all days',()=>{
+ const P=require('../app/src/main/assets/parser.js'),names=['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'];
+ for(const anchor of [new Date(2026,11,7,10),new Date(2026,11,31,23,30),new Date(2027,2,25,10),new Date(2027,9,29,10)]){
+  for(let i=0;i<7;i++){
+   const nearest=new Date(anchor.getFullYear(),anchor.getMonth(),anchor.getDate()+(i-anchor.getDay()+7)%7);
+   const following=new Date(nearest);following.setDate(following.getDate()+7);
+   const coming=P.findDate('יום '+names[i]+' הקרוב',anchor),next=P.findDate('יום '+names[i]+' הבא',anchor);
+   assert.equal(P.dateKey(coming.date),P.dateKey(nearest));assert.equal(P.dateKey(next.date),P.dateKey(following));
+   assert.equal(coming.match,'יום '+names[i]+' הקרוב');assert.equal(next.match,'יום '+names[i]+' הבא');
+  }
+ }
+});
+test('next weekday in normal conversation, including time supplied later',()=>{
+ const P=require('../app/src/main/assets/parser.js'),anchor=new Date(2026,11,7,10);
+ const draft=P.parse('תזכיר לי יום שלישי הבא לדבר עם אבי',anchor);
+ assert.equal(P.dateKey(new Date(draft.pending.date)),'2026-12-15');assert.match(draft.question,/15\.12\.2026/);
+ const completed=P.parse('בשעה 15:00 על חלוקת האחריות',new Date(2026,11,8,11),draft.pending);
+ assert.equal(completed.kind,'task');assert.equal(completed.task.dueAt,+new Date(2026,11,15,15));
+ assert.equal(P.findDate('בשבת הבאה',anchor).date.getDate(),19);
+ assert.equal(P.findDate('יום שני הבא',anchor).date.getDate(),14);
+});

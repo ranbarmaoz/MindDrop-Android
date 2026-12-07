@@ -112,3 +112,36 @@ test('numbered list with shared date prompts once and sets default alarm for mis
  const d=Q.recognize('צור לי 3 תזכורות נפרדות למחר:\n1. 10:00 קפה\n2. 10:00 טיול\n3. לסדר בית',now);
  assert.ok(d.items.every(t=>t.task.remind));assert.equal(d.items[2].task.dueAt,at(2026,12,6,12));
 });
+
+test('next weekday and coming weekday in natural capture, date field, suffix and no-hour default',()=>{
+ const anchor=new Date(2026,11,7,10);
+ for(const phrase of ['יום שלישי הבא','ביום שלישי הבא','בשלישי הבא','שלישי הבא','ליום שלישי הבא']){
+  for(const raw of ['תזכיר לי '+phrase+' ב-15:00 להתקשר לאבי','להתקשר '+phrase+' ב-15:00 לאבי','להתקשר לאבי ב-15:00 '+phrase,'להתקשר לאבי | תאריך: '+phrase+' | שעה: 15:00']){
+   const x=Q.recognize(raw,anchor);assert.ok(x?.items,JSON.stringify([raw,x]));assert.equal(x.items[0].task.dueAt,at(2026,12,15,15),raw);assert.equal(x.items[0].task.title,'להתקשר לאבי',raw);
+  }
+ }
+ const close=Q.recognize('תזכיר לי יום שלישי הקרוב להתקשר לאבי',anchor);
+ assert.equal(close.items[0].task.dueAt,at(2026,12,8,12));
+ const next=Q.recognize('תזכיר לי יום שלישי הבא להתקשר לאבי',anchor);
+ assert.equal(next.items[0].task.dueAt,at(2026,12,15,12));
+ const d=C.capture(next.items,anchor);assert.match(d.text,/יום שלישי 15\.12\.2026/);
+ assert.equal(C.advance('שמירה מהירה',anchor,d.pending).items[0].task.dueAt,at(2026,12,15,12));
+ assert.equal(Q.recognize('מחר ב-15:00 לקנות מתנה לשני הילדים',anchor).items[0].task.title,'לקנות מתנה לשני הילדים');
+});
+test('shared next weekday applies to all rows and explicit per-row date overrides',()=>{
+ const anchor=new Date(2026,11,7,10);
+ const r=Q.recognize('צור לי 3 תזכורות נפרדות ליום שלישי הבא:\n1. 10:00 פגישה\n2. 11:00 שיחה\n3. יום שלישי הקרוב 13:00 קניות',anchor);
+ assert.ok(r.items,JSON.stringify(r));assert.deepEqual(r.items.map(e=>e.task.dueAt),[at(2026,12,15,10),at(2026,12,15,11),at(2026,12,8,13)]);
+});
+test('model fallback cannot replace a deterministic next weekday with coming weekday',()=>{
+ const anchor=new Date(2026,11,7,10),original='תזכיר לי ביום שלישי הבא ב-15:00 לדבר עם אבי';
+ const item={title:'לדבר עם אבי',details:'',when:'ביום שלישי הבא ב-15:00',date:'2026-12-08',time:'15:00',remind:true};
+ const d=A.apply(JSON.stringify({type:'reminders',items:[item]}),original,null,anchor,true);
+ assert.equal(d.pending.items[0].task.dueAt,at(2026,12,15,15));
+});
+test('quick save confirmation includes actual persisted reminder date',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const app=fs.readFileSync(path.join(__dirname,'../app/src/main/assets/app.js'),'utf8');
+ assert.match(app,/const result=save\(t\);saved\+\+;if\(quick\)confirmed.push\(result.title\+" - "\+formatted\(result.dueAt\)\)/);
+ assert.match(app,/if\(confirmed.length\)summary\+="\\n"\+confirmed.join\("\\n"\)/);
+});

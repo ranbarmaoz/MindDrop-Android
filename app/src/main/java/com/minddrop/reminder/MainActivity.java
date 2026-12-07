@@ -169,15 +169,15 @@ public class MainActivity extends Activity{
   @JavascriptInterface public String permissions(){JSONObject p=new JSONObject();TaskStore.change(p,"muted",AlarmMute.isMuted(MainActivity.this));TaskStore.change(p,"exact",AlarmScheduler.exactAllowed(MainActivity.this));TaskStore.change(p,"notifications",AlarmScheduler.notificationsAllowed(MainActivity.this));TaskStore.change(p,"fullScreen",Build.VERSION.SDK_INT<34||getSystemService(NotificationManager.class).canUseFullScreenIntent());TaskStore.change(p,"alarmVolume",AlarmDiagnostics.alarmVolume(MainActivity.this));TaskStore.change(p,"unrestricted",AlarmDiagnostics.unrestricted(MainActivity.this));TaskStore.change(p,"xiaomi",AlarmDiagnostics.xiaomi());TaskStore.change(p,"overlay",Settings.canDrawOverlays(MainActivity.this));return p.toString();}
   private JSONArray alarmNames(List<JSONObject> q,List<JSONObject> kept){JSONArray names=new JSONArray();for(JSONObject x:q)names.put(x.optString("title"));for(JSONObject x:kept)names.put(x.optString("title")+" ✓");return names;}
  @JavascriptInterface public String alarmPresentation(){synchronized(TaskStore.class){
-   List<JSONObject> q=AlarmMute.isMuted(MainActivity.this)?Collections.emptyList():TaskStore.ringing(MainActivity.this),kept=AlarmMute.isMuted(MainActivity.this)?Collections.emptyList():OverlayStore.all(MainActivity.this);
+   List<JSONObject> q=TaskStore.ringing(MainActivity.this),kept=OverlayStore.all(MainActivity.this);
    JSONObject p=new JSONObject();TaskStore.change(p,"ringing",q.size());TaskStore.change(p,"retained",kept.size());TaskStore.change(p,"attached",AlarmOverlay.isAttached());TaskStore.change(p,"localAttached",AlarmOverlay.isLocalAttached());TaskStore.change(p,"queueTitles",alarmNames(q,kept));TaskStore.change(p,"card",!q.isEmpty()?q.get(0):!kept.isEmpty()?kept.get(0):null);return p.toString();
   }}
   @JavascriptInterface public void alarmCardAction(String id,String action,int mins,long due,String state,String who){runOnUiThread(()->{
-   if(!TaskStore.scope(MainActivity.this).equals(who)||!Arrays.asList("done","snooze","cancel","dismiss_visual","dismiss_all_visuals","mute_all","quiet_mode").contains(action))return;
+   if(!TaskStore.scope(MainActivity.this).equals(who)||!Arrays.asList("done","snooze","cancel","dismiss_visual","dismiss_all_visuals","mute_all","quiet_mode","resume_sound").contains(action))return;
    try{startService(new Intent(MainActivity.this,AlarmService.class).setAction(action).putExtra("id",id).putExtra("scope",who).putExtra("expectedDue",due).putExtra("visualState",state).putExtra("minutes",mins));}catch(Exception ignored){}
   });}
   @JavascriptInterface public void openAlarmReschedule(String id,long due,String who){runOnUiThread(()->{
-   if(AlarmMute.isMuted(MainActivity.this)||!TaskStore.scope(MainActivity.this).equals(who))return;
+   if(!TaskStore.scope(MainActivity.this).equals(who))return;
    JSONObject t=TaskStore.get(MainActivity.this,id);if(t==null||!"ringing".equals(t.optString("alarmState"))||t.optLong("dueAt")!=due)return;
    try{startActivity(new Intent(MainActivity.this,AlarmActivity.class).putExtra("id",id).putExtra("scope",who).putExtra("expectedDue",due).putExtra("customDelay",true));}catch(Exception e){AlarmDiagnostics.log(MainActivity.this,"alarm_screen_failed",due,e.getClass().getSimpleName());}
   });}

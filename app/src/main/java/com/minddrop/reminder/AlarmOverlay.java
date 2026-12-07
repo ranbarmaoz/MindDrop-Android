@@ -51,13 +51,12 @@ final class AlarmOverlay {
  }
  AlarmOverlay(Context activity,FrameLayout root){app=activity;windowContext=activity;host=root;wm=null;}
  void showCurrent(){
-  if(AlarmMute.isMuted(app)){clear();return;}
   java.util.List<JSONObject> q=TaskStore.ringing(app),kept=OverlayStore.all(app);
   if(!q.isEmpty())update(q.get(0),q.size(),kept.size());else if(!kept.isEmpty())update(kept.get(0),0,kept.size());else clear();
  }
  void update(JSONObject t,int count,int retainedCount){
   String nextScope=TaskStore.scope(app);
-  String next=t.optString("id")+"|"+t.optLong("dueAt")+"|"+nextScope+"|"+t.optString("visualState","ringing")+"|"+TaskStore.audioState(t);
+  String next=t.optString("id")+"|"+t.optLong("dueAt")+"|"+nextScope+"|"+t.optString("visualState","ringing")+"|"+TaskStore.audioState(t)+"|"+AlarmMute.isMuted(app);
   boolean changed=!next.equals(taskKey), countChanged=waiting!=count||retained!=retainedCount;
   if(changed){detach();mode="main";expanded=false;offset=0;lastIssue="";taskKey=next;}
   task=t;scope=nextScope;waiting=count;retained=retainedCount;
@@ -80,7 +79,7 @@ final class AlarmOverlay {
   if(task!=null&&!error.equals(lastIssue)){lastIssue=error;AlarmDiagnostics.log(app,"overlay_unavailable",task.optLong("dueAt"),error);}
  }
  private void refresh(){
-  if(task==null||AlarmMute.isMuted(app)){detach();return;}
+  if(task==null){detach();return;}
   if(!live()){detach();return;}
   if(host==null&&AlarmActivity.isVisible()&&!AlarmPolicy.retainedVisual(task.optString("visualState"))){detach();return;}
   KeyguardManager kg=app.getSystemService(KeyguardManager.class);
@@ -137,7 +136,7 @@ final class AlarmOverlay {
   TextView title=text(task.optString("title"),19,INK,true);title.setMaxLines(2);title.setEllipsize(TextUtils.TruncateAt.END);add(card,title,7);
   String summary=handled?("done".equals(visualState)?"✓ סומנה כבוצעה":"◷ נדחתה עד "+new SimpleDateFormat("dd.MM.yyyy · HH:mm",Locale.US).format(new Date(task.optLong("nextAt")))):(waiting>1?(waiting-1)+" תזכורות נוספות ממתינות":"ממתינה להחלטה שלך");
   add(card,text(when+" · "+summary,12,MUTED,false),5);
-  if(!handled){LinearLayout quiet=row();if(!silent)item(quiet,button("השתק צלצולים",PANEL,()->act("mute_all",0)));item(quiet,button("מצב שקט",RED,()->act("quiet_mode",0)));add(card,quiet,7);}
+  if(!handled){LinearLayout quiet=row();if(!silent)item(quiet,button("השתק רק עכשיו",PANEL,()->act("mute_all",0)));boolean muted=AlarmMute.isMuted(app);item(quiet,button(muted?"החזר צלצולים לעתיד":"מצב שקט מתמשך",PANEL,()->act(muted?"resume_sound":"quiet_mode",0)));add(card,quiet,7);add(card,text(muted?"ההתראות ימשיכו להופיע בשקט.":"רק עכשיו: צלילים ממתינים בלבד. מצב שקט: גם התראות עתידיות יופיעו בלי צליל.",11,MUTED,false),4);}
   java.util.ArrayList<String> otherNames=new java.util.ArrayList<>();
   for(JSONObject x:TaskStore.ringing(app))if(!x.optString("id").equals(task.optString("id")))otherNames.add(x.optString("title"));
   for(JSONObject x:OverlayStore.all(app))if(!x.optString("id").equals(task.optString("id")))otherNames.add(x.optString("title")+" ✓");
@@ -183,3 +182,4 @@ final class AlarmOverlay {
   try{app.startActivity(new Intent(app,AlarmActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("id",task.optString("id")).putExtra("scope",scope).putExtra("expectedDue",task.optLong("dueAt")).putExtra("customDelay",customDelay));}catch(Exception e){issue("open_"+e.getClass().getSimpleName());android.widget.Toast.makeText(app,"לא ניתן לפתוח פרטים כרגע. כל הפעולות זמינות כאן.",android.widget.Toast.LENGTH_SHORT).show();}
  }
 }
+

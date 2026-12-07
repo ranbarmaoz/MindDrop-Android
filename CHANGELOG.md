@@ -2,6 +2,11 @@
 
 This records the application milestones rather than an exhaustive commit list. Versions are beta releases or development milestones; a source milestone does not imply public APK distribution or physical device certification.
 
+## 3.9.7-beta.1 - 2026-12-07
+- Quiet mode silences task audio, vibration and feedback without cancelling scheduled task reminders or hiding visual overlays, full-screen reminders or retained cards. Current-queue silence and persistent quiet mode are separately labelled. Resume never replays previously muted sounds.
+- Shorten action feedback to three seconds. Preserve the three quiet-mode check-ins.
+- Interpret weekday + next (הבא/הבאה) as the occurrence after the nearest weekday, and weekday + coming (הקרוב/הקרובה) as the nearest one, using one deterministic calendar rule across capture and conversation. Show resolved calendar dates before approval and after quick save.
+
 ## 3.9.6-beta.1 - 2026-12-07
 - While global quiet mode remains active, schedule silent device notifications at one, two and three hours. Each offers explicit resume or keep muted; no automatic unmute, no task content, no backlog flood, and no scheduling after the third checkpoint. Restore on restart/upgrade and cancel on unmute.
 - Keep the LTR mindDrop wordmark and set the Android launcher label to mindDrop. Preserve all 3.9.5 bulk category changes.

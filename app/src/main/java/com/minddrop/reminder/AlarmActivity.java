@@ -26,7 +26,7 @@ public class AlarmActivity extends Activity {
  private boolean delaySubmitting;
  private ScrollView delayView;
  private TextView delayStatus,delayPreview;
- private Button delaySubmit;
+ private Button delaySubmit,delayMuteNow,delayQuiet;private TextView delayQuietHint;
  @Override public void onCreate(Bundle b){
   super.onCreate(b);
   setShowWhenLocked(true);
@@ -65,6 +65,7 @@ public class AlarmActivity extends Activity {
  private Button button(LinearLayout root,String s,int color,int textColor,int size,Runnable action){
   Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextSize(size);b.setTypeface(Typeface.DEFAULT,Typeface.BOLD);b.setTextColor(textColor);b.setBackground(bg(color,17));b.setPadding(dp(13),dp(12),dp(13),dp(12));b.setMinHeight(dp(52));b.setGravity(Gravity.CENTER);b.setOnClickListener(v->{try{action.run();}catch(RuntimeException e){recoverControl("alarm_control_failed",e);}});add(root,b,9);return b;
  }
+ private void quietControls(LinearLayout root){boolean muted=AlarmMute.isMuted(this);button(root,muted?"החזר צלצולים לעתיד":"מצב שקט מתמשך",PANEL,INK,14,()->act(muted?"resume_sound":"quiet_mode",0,0));add(root,text(muted?"התראות ממשיכות להופיע בלי צליל.":"רק עכשיו: השתקת התזכורות הממתינות. מצב שקט: גם בעתיד, עד שתבטל.",12,MUTED,false),4);}
  private JSONObject current(){JSONObject t=id==null?null:TaskStore.get(this,id);return t!=null&&"ringing".equals(t.optString("alarmState"))?t:null;}
  private void render(){
   try{renderInternal();}catch(Exception e){
@@ -74,7 +75,6 @@ public class AlarmActivity extends Activity {
   }
  }
  private void renderInternal(){
-  if(AlarmMute.isMuted(this)){visible=false;finish();return;}
   List<JSONObject> q=TaskStore.ringing(this);if(q.isEmpty()){visible=false;finish();return;}
   JSONObject t=q.get(0);String next=t.optString("id");if(!next.equals(id)){expanded=false;actionsOpen=false;}id=next;if(!delayMode.isEmpty()){if(delayTarget(delayId,delayScope,delayDue)){renderDelay(t);return;}clearDelay();}if(actionMenuRequested){actionsOpen=true;actionMenuRequested=false;}long due=t.optLong("dueAt",System.currentTimeMillis());Date date=new Date(due);
   LinearLayout r=new LinearLayout(this);r.setOrientation(LinearLayout.VERTICAL);r.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);r.setGravity(Gravity.CENTER);r.setPadding(dp(20),dp(24),dp(20),dp(22));r.setBackgroundColor(BG);
@@ -85,7 +85,7 @@ public class AlarmActivity extends Activity {
   add(r,text(new SimpleDateFormat("EEEE, dd.MM.yyyy",new Locale("he","IL")).format(date),15,MUTED,false),0);
   TextView title=text(t.optString("title"),27,sos?0xFFFFD5DC:INK,true);add(r,title,14);
   if(q.size()>1){java.util.ArrayList<String> names=new java.util.ArrayList<>();for(int n=1;n<Math.min(q.size(),4);n++)names.add(q.get(n).optString("title"));add(r,text("נוספות: "+android.text.TextUtils.join(" · ",names),13,MUTED,false),7);}
-  if(!silent)button(r,"השתק את כל הצלצולים",PANEL,INK,16,()->act("mute_all",0,0));button(r,"מצב שקט - כבה גם התראות עתידיות",PANEL,INK,14,()->act("quiet_mode",0,0));
+  if(!silent)button(r,"השתק רק עכשיו",PANEL,INK,16,()->act("mute_all",0,0));quietControls(r);
   LinearLayout detail=new LinearLayout(this);detail.setOrientation(LinearLayout.VERTICAL);detail.setBackground(bg(PANEL,18));detail.setPadding(dp(12),dp(2),dp(12),dp(4));add(r,detail,18);
   String details=t.optString("details","").trim();
   TextView paragraph=text(details.isEmpty()?"לא נשמר פירוט למשימה הישנה הזאת. אפשר להוסיף אותו בעריכה.":details,16,INK,false);paragraph.setGravity(Gravity.START);paragraph.setPadding(dp(5),dp(3),dp(5),dp(12));paragraph.setTextIsSelectable(true);
@@ -117,9 +117,9 @@ public class AlarmActivity extends Activity {
   JSONObject t=current();if(t!=null&&t.optString("id").equals(i.getStringExtra("id"))&&TaskStore.scope(this).equals(i.getStringExtra("scope"))&&t.optLong("dueAt")==i.getLongExtra("expectedDue",-1))beginDelay("relative");
  }
  private boolean delayTarget(String target,String who,long due){
-  JSONObject t=current();return !isFinishing()&&!isDestroyed()&&!AlarmMute.isMuted(this)&&t!=null&&target.equals(t.optString("id"))&&who.equals(TaskStore.scope(this))&&due==t.optLong("dueAt");
+  JSONObject t=current();return !isFinishing()&&!isDestroyed()&&t!=null&&target.equals(t.optString("id"))&&who.equals(TaskStore.scope(this))&&due==t.optLong("dueAt");
  }
- private void clearDelay(){delayMode="";delayView=null;delayStatus=null;delayPreview=null;delaySubmit=null;delaySubmitting=false;}
+ private void clearDelay(){delayMode="";delayView=null;delayStatus=null;delayPreview=null;delaySubmit=null;delayMuteNow=null;delayQuiet=null;delayQuietHint=null;delaySubmitting=false;}
  private void recoverControl(String event,Exception e){
   JSONObject t=current();AlarmDiagnostics.log(this,event,t==null?0:t.optLong("dueAt"),e.getClass().getSimpleName());
   clearDelay();
@@ -133,10 +133,14 @@ public class AlarmActivity extends Activity {
   switchDelay(mode);
  }
  private void showSnooze(){beginDelay("presets");}
- private void switchDelay(String mode){delayMode=mode;delayView=null;delaySubmit=null;delayPreview=null;delayStatus=null;render();}
+ private void switchDelay(String mode){delayMode=mode;delayView=null;delaySubmit=null;delayPreview=null;delayStatus=null;delayMuteNow=null;delayQuiet=null;delayQuietHint=null;render();}
  private void refreshDelayStatus(JSONObject t){
   if(delayStatus!=null){String err=t.optString("actionError","");delayStatus.setText(!err.isEmpty()?err:AlarmAudioPolicy.SILENT.equals(TaskStore.audioState(t))?"הצליל כבוי. בחר מועד חדש.":"בחר מועד חדש. הצלצול יפסיק לאחר שהמועד נשמר.");}
   if(delaySubmit!=null)delaySubmit.setEnabled(!delaySubmitting);
+  boolean muted=AlarmMute.isMuted(this);
+  if(delayMuteNow!=null)delayMuteNow.setVisibility(AlarmAudioPolicy.SILENT.equals(TaskStore.audioState(t))?View.GONE:View.VISIBLE);
+  if(delayQuiet!=null)delayQuiet.setText(muted?"החזר צלצולים לעתיד":"מצב שקט מתמשך");
+  if(delayQuietHint!=null)delayQuietHint.setText(muted?"התראות ממשיכות להופיע בלי צליל.":"רק עכשיו: השתקת התזכורות הממתינות. מצב שקט: גם בעתיד, עד שתבטל.");
  }
  private long proposedDelay(){
   long now=System.currentTimeMillis();
@@ -171,8 +175,9 @@ public class AlarmActivity extends Activity {
   add(root,text("מתי להזכיר שוב?",27,INK,true),0);
   add(root,text(t.optString("title"),18,t.optBoolean("sos")?0xFFFFD5DC:INK,true),8);
   delayStatus=text("",13,MUTED,false);add(root,delayStatus,7);refreshDelayStatus(t);
-  button(root,"השתק את כל הצלצולים",PANEL,INK,14,()->act("mute_all",0,0));
-  button(root,"מצב שקט - כבה גם התראות עתידיות",PANEL,INK,14,()->act("quiet_mode",0,0));
+  delayMuteNow=button(root,"השתק רק עכשיו",PANEL,INK,14,()->act("mute_all",0,0));
+  delayQuiet=button(root,"מצב שקט מתמשך",PANEL,INK,14,()->act(AlarmMute.isMuted(this)?"resume_sound":"quiet_mode",0,0));
+  delayQuietHint=text("",12,MUTED,false);add(root,delayQuietHint,4);refreshDelayStatus(t);
   if("presets".equals(delayMode)){
    for(int mins:new int[]{5,10,15,30,60})button(root,mins==60?"שעה":mins+" דקות",ACCENT,INK,16,()->submitDelay(mins));
    button(root,"זמן מותאם",PANEL,INK,17,()->switchDelay("relative"));
@@ -242,3 +247,4 @@ public class AlarmActivity extends Activity {
   if("done".equals(action)){JSONObject t=TaskStore.get(this,target);if(t!=null&&"done".equals(t.optString("status"))){Toast.makeText(this,"✓ המשימה סומנה כבוצעה",Toast.LENGTH_SHORT).show();}}
   render();},250);}
 }
+

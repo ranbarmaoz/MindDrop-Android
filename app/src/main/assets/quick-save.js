@@ -7,7 +7,6 @@ const reminderPrefix=/^(?:תזכיר(?:י)? לי|תזכורת|שעון מעור�
 const trigger=/^(?:שמירה|תזכורת|הזנה|קליטה)\s+מהירה(?=$|[\s:])/;
 const MAX=50;
 const months=["ינואר","פברואר","מרץ","אפריל","מאי","יוני","יולי","אוגוסט","ספטמבר","אוקטובר","נובמבר","דצמבר"];
-const weekdays=["ראשון","שני","שלישי","רביעי","חמישי","שישי","שבת"];
 const ord=["ראשון","שני","שלישי","רביעי","חמישי","שישי","שביעי","שמיני","תשיעי","עשירי","אחד עשר","שנים עשר"];
 const cardinal=["אחד","שניים","שלושה","ארבעה","חמישה","שישה","שבעה","שמונה","תשעה","עשרה","אחד עשר","שנים עשר","שלושה עשר","ארבעה עשר","חמישה עשר","שישה עשר","שבעה עשר","שמונה עשר","תשעה עשר","עשרים","עשרים ואחד","עשרים ושניים","עשרים ושלושה","עשרים וארבעה","עשרים וחמישה","עשרים ושישה","עשרים ושבעה","עשרים ושמונה","עשרים ותשעה","שלושים","שלושים ואחד"];
 const words=Object.fromEntries([...cardinal.map((v,i)=>[v,i+1]),...ord.map((v,i)=>[v,i+1]),["שני",2],["שני עשר",12],["שניים עשר",12]]);
@@ -21,8 +20,7 @@ const datePatterns=[
  "(?:בתאריך\\s*|ביום\\s+|ב-\\s*|ב)?"+dd+"\\s+(?:ל(?:חודש\\s+)?|ב\\s*|בחודש\\s+|של\\s+)"+mm+"(?:\\s+(?:בשנת\\s+)?\\d{4})?(?![\\d:])",
  "(?:בתאריך\\s*|ביום\\s+|ב-\\s*|ב)?"+dd+"\\s+לחודש(?:\\s+הזה)?",
  "(?:ל|ב)?(?:מחרתיים|מחר|היום|הערב|הלילה)",
- "(?:ליום|ביום|יום)\\s+(?:"+weekdays.join("|")+")(?:\\s+הבא(?:ה)?)?",
- "(?:ל|ב)(?:"+weekdays.join("|")+")(?:\\s+הבא(?:ה)?)?",
+ P.weekdayPattern,
  "(?:בעוד|עוד|תוך)\\s+(?:\\d{1,3}\\s+|(?:"+relativeWords+")\\s+)?(?:ימים|יום|יומיים|שבועות|שבועיים|שבוע|חודשים|חודשיים|חודש|שנים|שנתיים|שנה)"
 ];
 const period="(?:בבוקר|בצהריים|אחר הצהריים|אחה[\"']?צ|אחר הצהרים|בערב|בלילה)";
@@ -63,8 +61,8 @@ function parseDate(raw,now){
  m=s.match(new RegExp("^ב?("+dd+")\\s+לחודש(?:\\s+(הזה))?$"));
  if(m){const n=val(m[1]);return exactDate(now.getFullYear(),now.getMonth()+1,n)}
  const relative=s.replace(/^ל(?=מחר|היום|הערב|הלילה|יום)/,"").replace(/^ב(?=מחר|היום|הערב|הלילה)/,"");
- const weekday=relative.match(/^(?:ליום|ביום|יום|ב|ל)\s*(ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת)(?:\s+(הבא(?:ה)?))?$/);
- if(weekday){const d=dateOnly(now);let delta=(weekdays.indexOf(weekday[1])-d.getDay()+7)%7;if(delta===0&&weekday[2])delta=7;d.setDate(d.getDate()+delta);return d}
+ const weekday=P.findWeekday(s,now);
+ if(weekday&&weekday.match===s)return weekday.date;
  const parsed=P.findDate(relative,now);
  return parsed?.date||null;
 }
@@ -127,7 +125,7 @@ function task(line,now,sharedDate){
   if(found){silent=true;title=found.rest;continue}
   found=edge(title,relativePatterns);
   if(found){const r=P.findDate(found.raw,now);if(!r?.relative||!Number.isFinite(r.ms)||r.ms<=+now)return {error:"מועד יחסי לא תקין: "+found.raw};if(exact!==null&&exact!==r.ms)return {error:"שני מועדים יחסיים שונים"};exact=r.ms;title=found.rest;continue}
-  found=edge(title,datePatterns)||embedded(title,datePatterns.slice(0,6));
+  found=edge(title,datePatterns)||embedded(title,[...datePatterns.slice(0,5),P.weekdayEmbeddedPattern]);
   if(found){const d=parseDate(found.raw,now);if(!d)return {error:"תאריך לא תקין: "+found.raw};if(date&&+date!==+d)return {error:"שני תאריכים שונים"};date=d;title=found.rest;continue}
   found=edge(title,timePatterns)||embedded(title,[timePatterns[0],timePatterns[3]]);
   // A bare hour is safe only with an explicit separator; "20 טיפות" is a title.
@@ -201,7 +199,7 @@ function recognize(input,now=new Date()){
  if(header&&/(?:קטגוריה|עדיפות|תחום|בלי|ללא)\s*[: ]/.test(lines[0]))return null;
  const temporal=s=>{
   const t=norm(s).replace(/^(?:\d{1,2}[.)]\s+|[-•*]\s+)/,"").replace(/^(?:תזכיר(?:י)? לי|תזכורת|שעון מעורר)\s+/,"");
-  return !!(edge(t,datePatterns)||embedded(t,datePatterns.slice(0,6))||edge(t,timePatterns)||embedded(t,[timePatterns[0],timePatterns[3]])||edge(t,relativePatterns)||/^(?:\d{1,2})\s*[-|:]\s+/.test(t)||/\|\s*(?:תאריך|שעה)\s*:/.test(t));
+  return !!(edge(t,datePatterns)||embedded(t,[...datePatterns.slice(0,5),P.weekdayEmbeddedPattern])||edge(t,timePatterns)||embedded(t,[timePatterns[0],timePatterns[3]])||edge(t,relativePatterns)||/^(?:\d{1,2})\s*[-|:]\s+/.test(t)||/\|\s*(?:תאריך|שעה)\s*:/.test(t));
  };
  const explicit=/^(?:תזכיר(?:י)? לי|תזכורת|שעון מעורר|שמור(?: לי)? כמשימה)\s+/.test(normalized);
  const rows=header?lines.slice(1):lines;

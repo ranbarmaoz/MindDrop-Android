@@ -53,7 +53,8 @@ function capture(items,now=new Date()){
  if(!Array.isArray(items)||!items.length||items.length>MAX||items.some(e=>!e.task?.remind||!Number.isFinite(e.task.dueAt)))return result(null,"לא ניתן לקבוע תזכורת בלי מועד תקין וצלצול.");
  const s=state(items.length,false);s.phase="captureChoice";s.requireAlarm=true;s.batch=items.length>1;
  s.items=items.map(e=>({...e,task:{...e.task,remind:true},meta:{...e.meta}}));
- return result(s,"זיהיתי "+items.length+" "+(items.length===1?"משימה":"משימות")+". איך תרצה לשמור?");
+ const dateText=items.length===1?" ל"+P.formatDate(new Date(items[0].task.dueAt)):"";
+ return result(s,"זיהיתי "+items.length+" "+(items.length===1?"משימה":"משימות")+dateText+". איך תרצה לשמור?");
 }
 function captureDecision(s,text,now){
  if(/^(?:שמירה מהירה|תזכורת מהירה|שמור מהר|שמור מיד)$/.test(text)){

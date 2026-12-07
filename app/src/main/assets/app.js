@@ -9,7 +9,7 @@ let categoryKey="",categoryDelete=null,moveTarget=null,doneTarget=null;
 
 const priorities={urgent:"דחוף וחשוב",important:"חשוב אבל לא דחוף",low:"לא קריטי"};
 const statusNames={muted:"מושתק במצב שקט",scheduled:"צלצול מתוזמן",ringing:"מצלצל כעת",stopped:"הצלצול נעצר",cancelled:"התזכורת בוטלה",permission:"נדרשת הרשאה להפעלת צלצול",failed:"הצלצול לא תוזמן",missed:"מועד הצלצול חלף",none:"לא הוגדר צלצול"};
-function getCloud(){try{return native?.accountState?JSON.parse(native.accountState()):{scope:"guest",signedIn:false,version:"3.9.6",guestCount:0}}catch{return {scope:"guest",signedIn:false,version:"3.9.6",guestCount:0}}}
+function getCloud(){try{return native?.accountState?JSON.parse(native.accountState()):{scope:"guest",signedIn:false,version:"3.9.7",guestCount:0}}catch{return {scope:"guest",signedIn:false,version:"3.9.7",guestCount:0}}}
 let cloud=getCloud(),scope=cloud.scope||"guest",importPending=false;
 const scoped=(key,who=scope)=>who==="guest"?key:who+"."+key;
 const safe=(key,def,who=scope)=>{try{return JSON.parse(localStorage.getItem(scoped(key,who))||"null")??def}catch{return def}};
@@ -68,7 +68,7 @@ function actionFeedback(kind,title){
  $("feedbackTitle").textContent=feedbackLabels[kind]||"הפעולה הושלמה";
  $("undoFeedback").classList.toggle("hidden",kind==="restored"||!availableUndo()||current==="cleanup");
  $("feedbackDetail").textContent=title||"";panel.classList.remove("hidden");clearTimeout(feedbackTimer);
- feedbackTimer=setTimeout(()=>panel.classList.add("hidden"),availableUndo()&&current!=="cleanup"?10000:2700);
+ feedbackTimer=setTimeout(()=>panel.classList.add("hidden"),3000);
  try{if(!globalMuted)native?.playFeedback?.(kind)}catch{}
 }
 function doneTask(id,inCleanup=false){
@@ -294,14 +294,14 @@ function processResult(parsed){try{
    processResult(MindConversation.review(parsed.pending,new Date(),"אחד המועדים חלף לפני השמירה. "));return;
   }
   if(!quick&&parsed.items.some(e=>e.task.remind&&e.task.dueAt<=Date.now())){processResult(MindConversation.review(parsed.pending,new Date(),"אחד המועדים חלף לפני השמירה. "));return}
-  const total=parsed.items.length;let saved=0,scheduled=0,withoutAlarm=0,muted=0;const problems=[];
+  const total=parsed.items.length;let saved=0,scheduled=0,withoutAlarm=0,muted=0;const problems=[],confirmed=[];
   // Save each authorized task separately. Persist progress so retrying cannot repeat earlier successes.
   for(const entry of parsed.items){
    const t=entry.task;
    try{
     // Every captured alarm must still be in the future when it reaches the native bridge.
     if(requireAlarm&&(!t.remind||t.dueAt<=Date.now()))throw Error("המועד עבר. יש לבחור מועד עתידי.");
-    const result=save(t);saved++;
+    const result=save(t);saved++;if(quick)confirmed.push(result.title+" - "+formatted(result.dueAt));
     if(!result.remind)withoutAlarm++;else if(result.alarmState==="scheduled")scheduled++;else if(result.alarmState==="muted")muted++;else problems.push(result.title+" - "+(statusNames[result.alarmState]||"הצלצול לא תוזמן"));
     pending.items.shift();pending.expected=pending.items.length;persist("minddrop.pending",pending.items.length?pending:null);
     if(!quick)addMessage({role:"bot",taskId:result.id,tentative:entry.tentative});
@@ -312,6 +312,7 @@ function processResult(parsed){try{
   renderOverview();renderTimeline();
   let summary=(quick?"שמירה מהירה: ":"")+"נשמרו "+saved+" מתוך "+total+" משימות. "+scheduled+" צלצולים תוזמנו."+(withoutAlarm?" "+withoutAlarm+" משימות ללא צלצול.":"");
   if(muted)summary+=" "+muted+" צלצולים מושהים במצב שקט.";
+  if(confirmed.length)summary+="\n"+confirmed.join("\n");
   if(problems.length)summary+="\n"+problems.join("\n");
   if(saved<total)summary+="\nהמשימות שלא נשמרו נשארו בטיוטה. אפשר לערוך, לאשר שוב או לבטל.";
   addMessage({role:"bot",text:summary});
@@ -493,11 +494,11 @@ let globalMuted=false,quietBusy=false,quietTimer=null;
 function renderQuiet(){
  try{globalMuted=native?.globalMute?!!native.globalMute():!!permissions.muted}catch{}
  $("quietBar").dataset.muted=String(globalMuted);$("quietToggle").setAttribute("aria-checked",String(globalMuted));
- $("quietLabel").textContent=globalMuted?"מצב שקט · צלצולים מושבתים":"צלצולים והתראות פעילים";
- $("quietAction").textContent=globalMuted?"בטל השתקה":"השתק הכל";
- $("quietSettings").textContent=globalMuted?"בטל השתקה":"השתק הכל";
+ $("quietLabel").textContent=globalMuted?"מצב שקט · התראות ללא צליל":"צלצולים והתראות פעילים";
+ $("quietAction").textContent=globalMuted?"בטל השתקה":"השתק צלילים";
+ $("quietSettings").textContent=globalMuted?"בטל השתקה":"השתק צלילים";
  const canCheck=typeof native?.quietReminderAvailable!=="function"||native.quietReminderAvailable();
- $("quietSettingsInfo").textContent="משתיק צלצולים, התראות משימות, רטט וצלילי פעולות. אם ההשתקה נשארת פעילה, תישלח תזכורת שקטה לאחר שעה, שעתיים ושלוש שעות. ההשתקה תסתיים רק בהסכמתך."+(!canCheck?" כדי לקבל את התזכורות על ההשתקה יש לאפשר התראות בהגדרות המכשיר.":"");
+ $("quietSettingsInfo").textContent="משתיק צלצולים, רטט וצלילי פעולות בלבד. התראות משימות וחלונות צפים ממשיכים להופיע. אם ההשתקה נשארת פעילה, תישלח תזכורת שקטה לאחר שעה, שעתיים ושלוש שעות. ההשתקה תסתיים רק בהסכמתך."+(!canCheck?" כדי לקבל את התזכורות על ההשתקה יש לאפשר התראות בהגדרות המכשיר.":"");
  $("quietToggle").disabled=!native?.setGlobalMute||quietBusy;$("quietSettings").disabled=$("quietToggle").disabled;if($("setup").open)renderTone();
 }
 function toggleQuiet(){
@@ -506,7 +507,7 @@ function toggleQuiet(){
  quietTimer=setTimeout(()=>{quietBusy=false;refresh();tell("בדוק שמצב השקט השתנה.")},3000);
  try{native.setGlobalMute(!globalMuted)}catch{clearTimeout(quietTimer);quietBusy=false;renderQuiet();tell("לא ניתן לשנות את מצב השקט.")}
 }
-window.globalMuteChanged=ok=>{clearTimeout(quietTimer);quietBusy=false;refresh();if(!ok)tell("לא ניתן היה להשלים את שינוי מצב השקט.");else tell(globalMuted?"מצב שקט הופעל. יופיעו רק תזכורות שקטות על ההשתקה.":"ההתראות העתידיות חזרו לפעול.")};
+window.globalMuteChanged=ok=>{clearTimeout(quietTimer);quietBusy=false;refresh();if(!ok)tell("לא ניתן היה להשלים את שינוי מצב השקט.");else tell(globalMuted?"מצב שקט הופעל. כל התזכורות יופיעו ללא צליל.":"הצלצולים העתידיים חזרו לפעול.")};
 // Sound selection is device-wide and independent of the account and chat.
 let tonePreviewActive=false,tonePreviewTimer=null;
 function stopTonePreview(){
@@ -555,10 +556,10 @@ function renderAlarmPresentation(force=false){
  if(!native?.alarmPresentation||!box)return;
  let p;try{p=JSON.parse(native.alarmPresentation())}catch{return}
  const card=p.card;
- if(globalMuted||!card||!card.id||p.localAttached){box.classList.add("hidden");box.replaceChildren();alarmNowKey="";alarmNowSignature="";return}
+ if(!card||!card.id||p.localAttached){box.classList.add("hidden");box.replaceChildren();alarmNowKey="";alarmNowSignature="";return}
  const state=card.visualState||"ringing",handled=state==="done"||state==="snoozed",silent=!handled&&card.audioState==="silent",key=scope+"|"+card.id+"|"+card.dueAt+"|"+state;
  if(key!==alarmNowKey){alarmNowKey=key;alarmNowMode="";alarmNowExpanded=false}
- const signature=JSON.stringify([p.ringing,p.retained,p.queueTitles,card,alarmNowMode,alarmNowExpanded]);
+ const signature=JSON.stringify([p.ringing,p.retained,p.queueTitles,card,alarmNowMode,alarmNowExpanded,globalMuted]);
  if(!force&&signature===alarmNowSignature)return;
  alarmNowSignature=signature;
  const act=(action,mins=0)=>{try{native.alarmCardAction(card.id,action,mins,Number(card.dueAt),state,scope)}catch{tell("לא ניתן לבצע את הפעולה. פתח את מסך הצלצול.")}};
@@ -570,8 +571,8 @@ function renderAlarmPresentation(force=false){
  const time=new Date(Number(card.dueAt)).toLocaleTimeString("he-IL",{hour:"2-digit",minute:"2-digit"});
  const desc=handled?(state==="done"?"סומנה כבוצעה":"נדחתה עד "+formatted(Number(card.nextAt))):silent?"הצליל הופסק; המשימה עדיין מחכה לטיפול":"הצלצול ממתין לבחירה שלך";
  box.append(node("div","alarm-now-info",time+" · "+desc));
- if(!handled&&!silent)box.append(button("השתק את כל הצלצולים","alarm-now-mute",()=>act("mute_all")));
- if(!handled&&native?.setGlobalMute)box.append(button("מצב שקט מוחלט","alarm-now-quiet",()=>toggleQuiet()));
+ if(!handled&&!silent)box.append(button("השתק רק עכשיו","alarm-now-mute",()=>act("mute_all")));
+ if(!handled&&native?.setGlobalMute){box.append(button(globalMuted?"החזר צלצולים לעתיד":"מצב שקט מתמשך","alarm-now-quiet",()=>toggleQuiet()),node("small","alarm-now-info",globalMuted?"כל ההתראות ימשיכו להופיע בשקט.":"רק עכשיו: התזכורות הממתינות. מצב שקט: גם התראות עתידיות, עד שתבטל."));}
  const names=Array.isArray(p.queueTitles)?p.queueTitles.slice(1,4):[];if(names.length)box.append(node("small","alarm-now-info","נוספות: "+names.join(" · ")));
  if(p.ringing>1&&!names.length)box.append(node("small","alarm-now-info",(p.ringing-1)+" תזכורות נוספות מחכות בתור"));
  const other=Number(p.retained||0)-(handled?1:0);if(other>0)box.append(node("small","alarm-now-info",other+" כרטיסים נוספים מחכים להסרה"));
@@ -586,9 +587,8 @@ function renderAlarmPresentation(force=false){
 window.alarmPresentationChanged=()=>{refresh()};
 function renderPermissions(){
  const banner=$("permissionBanner");banner.replaceChildren();const ringing=tasks.filter(t=>t.status==="open"&&t.alarmState==="ringing");
- const warnings=[];if(!permissions.exact)warnings.push("תזמון מדויק");if(!permissions.notifications)warnings.push("התראות");if(!permissions.fullScreen)warnings.push("מסך נעול");if(permissions.overlay===false)warnings.push("חלון צף");if(permissions.alarmVolume===0)warnings.push("עוצמת שעון מעורר על אפס");
+ const warnings=[];if(!permissions.exact)warnings.push("תזמון מדויק");if(!permissions.notifications)warnings.push("התראות");if(!permissions.fullScreen)warnings.push("מסך נעול");if(permissions.overlay===false)warnings.push("חלון צף");if(!globalMuted&&permissions.alarmVolume===0)warnings.push("עוצמת שעון מעורר על אפס");
  if(!native){banner.classList.remove("hidden");banner.append(node("span","","מצב הדגמה בלבד. האתר אינו יכול להפעיל שעון מעורר בטלפון."))}
- else if(globalMuted){banner.classList.add("hidden")}
  else if(ringing.length&&native.openRinging&&!native.alarmPresentation){banner.classList.remove("hidden");banner.append(node("span","",ringing[0].title+(ringing.length>1?" · ועוד "+(ringing.length-1):"")+" · מצלצלת כעת"),button("פתח צלצול","",()=>native.openRinging()))}
  else if(warnings.length){banner.classList.remove("hidden");banner.append(node("span","","יש לבדוק: "+warnings.join(" · ")),button("הגדרות צלצול","",showSetup))}
  else banner.classList.add("hidden");
@@ -598,7 +598,7 @@ function renderPermissions(){
  if(typeof permissions.alarmVolume==="number"&&permissions.alarmVolume>=0)checks.push(["עוצמת שעון מעורר",permissions.alarmVolume>0]);
  for(const [label,ok]of checks){const r=node("div","setup-row");r.append(node("span","",label),node("span",ok?"ok":"no",ok?"תקין":"נדרש טיפול"));box.append(r)}
  $("allow").disabled=!native||(permissions.exact&&permissions.notifications&&permissions.fullScreen&&permissions.overlay!==false);
- $("tryAlarm").disabled=!native||!permissions.exact||globalMuted;
+ $("tryAlarm").disabled=!native||!permissions.exact;
  $("xiaomiHelp").classList.toggle("hidden",!permissions.xiaomi);renderAlarmDiagnostics();
 }
 function showSetup(){readTasks();renderQuiet();renderPermissions();renderTone();cloud=getCloud();renderCloud();if(!$("setup").open)$("setup").showModal()}
@@ -613,7 +613,7 @@ function renderCloud(){
  $("importLocal").classList.toggle("hidden",!signed||!cloud.guestCount);
  $("signedOut").classList.toggle("hidden",signed);$("signedIn").classList.toggle("hidden",!signed);
  $("signedInEmail").textContent=cloud.email||"";$("syncDetail").textContent=cloud.syncStatus||"";
- $("installedVersion").textContent=cloud.version||"3.9.6";
+ $("installedVersion").textContent=cloud.version||"3.9.7";
  $("accountNotice").textContent=cloud.notice||"";$("cloudNotice").textContent=cloud.notice||"";
  $("loginButton").disabled=!!cloud.busy||!native?.accountLogin;$("signupButton").disabled=$("loginButton").disabled;
  $("logoutButton").disabled=!!cloud.busy;$("checkUpdates").disabled=!!cloud.busy||!native?.checkUpdates;
