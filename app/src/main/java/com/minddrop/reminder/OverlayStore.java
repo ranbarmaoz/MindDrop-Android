@@ -8,7 +8,7 @@ final class OverlayStore {
  static List<JSONObject> all(Context c){return all(c,TaskStore.scope(c));}
  static List<JSONObject> all(Context c,String scope){
   ArrayList<JSONObject> out=new ArrayList<>();
-  try{JSONArray a=new JSONArray(prefs(c,scope).getString("cards","[]"));for(int i=0;i<a.length();i++){JSONObject x=a.optJSONObject(i);if(x!=null&&!AlarmMute.blocks(c,x.optLong("dueAt")))out.add(x);}}catch(Exception ignored){}
+  try{JSONArray a=new JSONArray(prefs(c,scope).getString("cards","[]"));for(int i=0;i<a.length();i++){JSONObject x=a.optJSONObject(i);if(x!=null)out.add(x);}}catch(Exception ignored){}
   return out;
  }
  static void write(Context c,String scope,List<JSONObject> cards){JSONArray a=new JSONArray();for(JSONObject t:cards)a.put(t);prefs(c,scope).edit().putString("cards",a.toString()).apply();}
