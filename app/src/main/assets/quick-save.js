@@ -157,7 +157,7 @@ function task(line,now,sharedDate){
  return {task:{title,details:details||title,category:cat,priority:pri,dueAt:+at,remind:!silent,status:"open",sos},past:!silent&&+at<=+now,dateOnly:dateOnlyFlag,rolled,hasSchedule,explicitDate,meta:{...(seen.has("תחום")?{category:cat}:{}),...(seen.has("עדיפות")?{priority:pri}:{})},raw:line};
 }
 function parse(input,now=new Date()){
- const raw=String(input||"").trim();if(!trigger.test(raw))return null;
+ const correction=P.correctWeekdays(input),raw=correction.text.trim();if(!trigger.test(raw))return null;if(correction.ambiguous.length)return {errors:["לאיזה יום התכוונת? "+correction.ambiguous[0].candidates.join(" או ")],recoverable:true};
  let body=raw.replace(trigger,"").replace(/^\s*:\s*/,"").trim();
  let lines=body.split(/\r?\n/).map(s=>s.trim()).filter(Boolean),shared=null,expected=null;
  if(lines.length>1){
@@ -189,7 +189,7 @@ function parse(input,now=new Date()){
 // Recognize new reminder input without requiring a keyword. Never intercept ordinary questions,
  // explicit no-alarm tasks, or the old "send me N tasks" collection prompt.
 function recognize(input,now=new Date()){
- const raw=String(input||"").trim();if(!raw)return null;
+ const correction=P.correctWeekdays(input),raw=correction.text.trim();if(!raw)return null;if(correction.ambiguous.length)return {errors:["לאיזה יום התכוונת? "+correction.ambiguous[0].candidates.join(" או ")],recoverable:true};
  if(trigger.test(raw))return parse(raw,now);
  const normalized=norm(raw);
  if(P.greeting(normalized)||/^(?:מה|איך|למה|מתי|איפה|האם|איזה|מי|כמה|אפשר)(?:\s|$)/.test(normalized)||/(?:בלי|ללא)\s+(?:צלצולים?|תזכורות?|מועד|שעון מעורר)|רק משימה/.test(normalized)||C.improvise(raw))return null;

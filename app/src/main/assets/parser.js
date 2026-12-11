@@ -27,6 +27,15 @@ function findRelative(text,now){
 // (today counts as the nearest occurrence if it is that weekday). "הקרוב" means the nearest.
 // Use local calendar days, never a fixed millisecond offset across a daylight-saving change.
 const weekdays=["ראשון","שני","שלישי","רביעי","חמישי","שישי","שבת"];
+function correctWeekdays(input){
+ const aliases={"ראשן":"ראשון","רשון":"ראשון","ראושן":"ראשון","שנ":"שני","שניי":"שני","שלשי":"שלישי","שליש":"שלישי","רבעי":"רביעי","רביע":"רביעי","חמשי":"חמישי","חמיש":"חמישי","ששי":"שישי","שיש":"שישי","שבתת":"שבת"};
+ function dist(a,b){const d=Array.from({length:a.length+1},(_,i)=>[i]);for(let j=0;j<=b.length;j++)d[0][j]=j;for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++){d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));if(i>1&&j>1&&a[i-1]===b[j-2]&&a[i-2]===b[j-1])d[i][j]=Math.min(d[i][j],d[i-2][j-2]+1)}return d[a.length][b.length]}
+ const edits=[],ambiguous=[];
+ function repair(w){if(weekdays.includes(w))return w;const flat=w.replace(/(.)\1+/g,"$1"),known=aliases[w]||aliases[flat]||(weekdays.includes(flat)?flat:null),choices=known?[known]:weekdays.filter(x=>dist(w,x)===1);if(choices.length===1){edits.push([w,choices[0]]);return choices[0]}if(choices.length>1)ambiguous.push({word:w,candidates:choices});return w}
+ const text=String(input||"").split(/(\r?\n)/).map(line=>{const k=line.search(/(?:^|[|;,])\s*(?:פירוט|תיאור|הערות)\s*:/);let s=k<0?line:line.slice(0,k),tail=k<0?"":line.slice(k);s=s.replace(/(^|[\s,;:])((?:ליום|ביום|יום)\s+)([א-ת]{2,9})(?=$|[\s,;:.!?-])/g,(_,a,b,w)=>a+b+repair(w));s=s.replace(/(^|[\s,;:])([א-ת]{2,9})(?=\s+(?:הבא(?:ה)?|הקרוב(?:ה)?)(?=$|[\s,;:.!?-]))/g,(_,a,w)=>{if(weekdays.includes(w)||aliases[w])return a+repair(w);if(/^[בל]/.test(w))return a+w[0]+repair(w.slice(1));return a+repair(w)});return s+tail}).join("");
+ return {text,edits,ambiguous};
+}
+
 const weekdayWord="(?:"+weekdays.join("|")+")";
 const weekdayQualifier="(?:הבא(?:ה)?|הקרוב(?:ה)?)";
 const weekdayPattern="(?:(?:(?:ליום|ביום|יום)\\s+|[בל]\\s*)"+weekdayWord+"(?:\\s+"+weekdayQualifier+")?|"+weekdayWord+"\\s+"+weekdayQualifier+")";
@@ -94,7 +103,7 @@ function content(text,parts){
 function taskResult(base,at,tentative=false){return {kind:"task",task:{title:base.title,details:base.details,category:base.category,priority:base.priority,dueAt:at,remind:at!==null&&!base.noAlarm,status:"open"},tentative}}
 function ask(base,question,extra={}){return {kind:"ask",question,pending:{...base,...extra}}}
 function parse(input,now=new Date(),pending=null){
- const text=normalize(input);if(!text)return {kind:"reply",text:"מה תרצה שאזכיר לך?",pending};
+ const correction=correctWeekdays(input);if(correction.ambiguous.length)return {kind:"reply",text:"לאיזה יום התכוונת? "+correction.ambiguous[0].candidates.join(" או "),pending};const text=normalize(correction.text);if(!text)return {kind:"reply",text:"מה תרצה שאזכיר לך?",pending};
  if(/(?:אפשר|יכול|יכולה|ניתן|איך).*(?:כמה|מספר|יותר מתזכורת אחת|הרבה).*(?:תזכורות|משימות)/.test(text))return {kind:"reply",text:"כרגע אפשר להגדיר תזכורת אחת בכל פעם. אחרי שנשלים את הפרטים שלה, אפשר להוסיף את הבאה.",pending};
  const chat=greeting(text);if(chat)return {kind:"reply",text:chat,pending};
  const explicit=explicitWords.test(text),noTime=noAlarm.test(text);
@@ -155,5 +164,5 @@ function parse(input,now=new Date(),pending=null){
  }
  return taskResult(state,at,!!base.time?.tentative);
 }
-const api={parse,classify,dateKey,normalize,number,findDate,findWeekday,weekdayPattern,weekdayEmbeddedPattern,formatDate,findTime,greeting};if(typeof module!=="undefined")module.exports=api;else root.MindParser=api;
+const api={parse,classify,dateKey,normalize,correctWeekdays,number,findDate,findWeekday,weekdayPattern,weekdayEmbeddedPattern,formatDate,findTime,greeting};if(typeof module!=="undefined")module.exports=api;else root.MindParser=api;
 })(typeof window!=="undefined"?window:globalThis);
