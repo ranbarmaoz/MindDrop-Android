@@ -122,13 +122,19 @@ final class CloudClient {
   busy=true;notice=signup?"יוצר חשבון...":"מתחבר...";notifyUI();
   final String address=email;
   worker.execute(()->{try{
-   JSONObject response=new JSONObject(request("POST",signup?"/auth/v1/signup":"/auth/v1/token?grant_type=password",body("email",address,"password",password),null,null));
+   JSONObject response=new JSONObject(request("POST",signup?"/auth/v1/signup?redirect_to="+android.net.Uri.encode(url+"/functions/v1/minddrop-auth-return"):"/auth/v1/token?grant_type=password",body("email",address,"password",password),null,null));
    if(signup&&!response.has("access_token")){notice="אם הכתובת מאושרת, נשלח קישור אימות למייל. לאחר אימות חזור והתחבר.";}
    else{
     JSONObject s=parseSession(response);saveSession(s);session=s;notice="התחברת בהצלחה";latest=null;lastUpdateCheck=0;
     activity.runOnUiThread(()->{try{TaskStore.switchScope(activity,uid(s));syncStatus="מוכן לסנכרון";changed.run();activity.getWindow().getDecorView().postDelayed(()->{sync();checkUpdate(false);},250);}catch(Exception e){notice="לא ניתן להחליף חשבון";changed.run();}});
    }
   }catch(Exception e){notice=error(e);}finally{busy=false;notifyUI();}});
+ }
+ void resendConfirmation(String email){
+  if(busy)return;final String address=email==null?"":email.trim().toLowerCase(Locale.ROOT);
+  if(address.length()>254||!android.util.Patterns.EMAIL_ADDRESS.matcher(address).matches()){notice="הזן כתובת מייל תקינה.";notifyUI();return;}
+  busy=true;notice="שולח אימות מחדש...";notifyUI();
+  worker.execute(()->{try{request("POST","/auth/v1/resend?redirect_to="+android.net.Uri.encode(url+"/functions/v1/minddrop-auth-return"),body("email",address,"type","signup"),null,null);notice="אם החשבון ממתין לאימות, נשלח קישור חדש. פתח את המייל וחזור להתחבר.";}catch(Exception e){notice=error(e);}finally{busy=false;notifyUI();}});
  }
  void logout(){
   if(busy)return;busy=true;notice="מתנתק...";notifyUI();

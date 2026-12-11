@@ -95,6 +95,7 @@ public class MainActivity extends Activity{
   @JavascriptInterface public void shareMindDrop(){runOnUiThread(()->InstallerShare.shareLink(MainActivity.this));}
   @JavascriptInterface public void shareInstallerApk(){runOnUiThread(()->InstallerShare.share(MainActivity.this));}
   @JavascriptInterface public boolean quietReminderAvailable(){return QuietReminder.notificationsAllowed(MainActivity.this);}
+  @JavascriptInterface public void copyChatMessage(String text){if(text==null||text.length()>20000)return;runOnUiThread(()->{android.content.ClipboardManager cb=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(cb!=null)cb.setPrimaryClip(android.content.ClipData.newPlainText("mindDrop",text));});}
   @JavascriptInterface public boolean globalMute(){return AlarmMute.isMuted(MainActivity.this);}
   @JavascriptInterface public void setGlobalMute(boolean muted){runOnUiThread(()->{
    boolean ok=false;try{ok=AlarmMute.set(MainActivity.this,muted);}catch(Exception ignored){}
@@ -161,6 +162,7 @@ public class MainActivity extends Activity{
 
   @JavascriptInterface public String accountState(){return cloud.state().toString();}
   @JavascriptInterface public void accountLogin(String email,String password,boolean signup){cloud.login(email,password,signup);}
+  @JavascriptInterface public void resendConfirmation(String email){cloud.resendConfirmation(email);}
   @JavascriptInterface public void accountLogout(){cloud.logout();}
   @JavascriptInterface public void importGuest(){cloud.importGuest();}
   @JavascriptInterface public void syncTasks(){cloud.sync();}

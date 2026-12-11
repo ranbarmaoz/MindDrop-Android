@@ -221,7 +221,21 @@ function renderDraft(wrap){
 }
 function inputDate(at){if(!at)return "";const d=new Date(at);return MindParser.dateKey(d)+"T"+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")}
 function addMessage(m){messages.push({...m,at:m.at||Date.now()});if(messages.length>120)messages=messages.slice(-120);persist("minddrop.chat",messages);renderChat(true)}
-function renderChat(force=false){const wrap=$("messages"),scroll=$("scroll"),nearBottom=scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<70,oldScroll=scroll.scrollTop;wrap.replaceChildren();let previousDay="";for(const m of messages){if(m.at){const d=new Date(m.at),key=MindParser.dateKey(d);if(key!==previousDay){previousDay=key;wrap.append(node("div","message-day",key===MindParser.dateKey(new Date())?"היום":d.toLocaleDateString("he-IL",{day:"numeric",month:"long",year:"numeric"})))}}const b=node("div","bubble "+(m.role==="user"?"user":"bot"));if(m.taskId){const t=tasks.find(x=>x.id===m.taskId);if(t){b.classList.add("task");if(t.sos){b.classList.add("sos-task");b.append(sosBadge())}const state=t.status==="done"?"בוצע":t.alarmState==="scheduled"?"התזכורת נקבעה":t.remind?statusNames[t.alarmState]||"הצלצול לא תוזמן":"המשימה נשמרה";b.append(node("div","status "+(t.remind&&["failed","permission","missed"].includes(t.alarmState)?"warn":""),state),node("span","task-title",t.title),node("div","time",formatted(t.dueAt)));if(m.tentative)b.append(node("div","time","בחרתי 12:00 כברירת מחדל"));b.append(detailBlock(t));const footer=node("div","task-card-footer");footer.append(node("span","category-tag",catText(t.category)),completeButton(t,"chat-complete"),button("עריכה","chip",()=>edit(t.id)));b.append(footer);if(t.alarmState==="permission")b.append(button("הפעל הרשאות","chip",showSetup))}else continue}else{b.classList.add("plain");b.append(node("span","message-text",m.text||""))}if(m.at){const stamp=node("span","message-stamp",new Date(m.at).toLocaleTimeString("he-IL",{hour:"2-digit",minute:"2-digit",hour12:false}));if(m.role==="user"){const sent=node("span","sent-mark","✓");sent.setAttribute("aria-label","נשלח");stamp.append(sent)}b.append(stamp)}wrap.append(b)}
+
+let selectedChat=null,copyPress=null;
+function clearCopySelection(){if(copyPress){clearTimeout(copyPress.timer);copyPress=null}if(selectedChat)selectedChat.b.classList.remove("copy-selected");selectedChat=null;$("copyBar").classList.add("hidden")}
+function chooseChat(b,text){clearCopySelection();selectedChat={b,text};b.classList.add("copy-selected");$("copyBar").classList.remove("hidden")}
+function wireCopy(b,m){const t=m.taskId?tasks.find(v=>v.id===m.taskId):null;const text=t?[t.title,t.details,formatted(t.dueAt),catText(t.category),priorities[t.priority]].filter(Boolean).join("\n"):m.text||"";if(!text)return;
+ b.tabIndex=0;b.addEventListener("contextmenu",e=>{if(e.target.closest("button,input,select,textarea,summary,a"))return;e.preventDefault();chooseChat(b,text)});
+ b.addEventListener("keydown",e=>{if(e.shiftKey&&e.key==="F10"){e.preventDefault();chooseChat(b,text)}});
+ b.addEventListener("pointerdown",e=>{if(e.button!==0||e.target.closest("button,input,select,textarea,summary,a"))return;if(copyPress)clearTimeout(copyPress.timer);copyPress={x:e.clientX,y:e.clientY,timer:setTimeout(()=>chooseChat(b,text),520)}});
+ b.addEventListener("pointermove",e=>{if(copyPress&&Math.hypot(e.clientX-copyPress.x,e.clientY-copyPress.y)>10){clearTimeout(copyPress.timer);copyPress=null}});
+ for(const event of ["pointerup","pointercancel","pointerleave"])b.addEventListener(event,()=>{if(copyPress){clearTimeout(copyPress.timer);copyPress=null}});
+}
+$("copyClose").onclick=clearCopySelection;
+$("copyMessage").onclick=async()=>{if(!selectedChat)return;const text=selectedChat.text;try{if(native?.copyChatMessage)native.copyChatMessage(text);else await navigator.clipboard.writeText(text);clearCopySelection();tell("ההודעה הועתקה")}catch{tell("לא ניתן להעתיק את ההודעה")}};
+
+function renderChat(force=false){if(selectedChat)clearCopySelection();const wrap=$("messages"),scroll=$("scroll"),nearBottom=scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<70,oldScroll=scroll.scrollTop;wrap.replaceChildren();let previousDay="";for(const m of messages){if(m.at){const d=new Date(m.at),key=MindParser.dateKey(d);if(key!==previousDay){previousDay=key;wrap.append(node("div","message-day",key===MindParser.dateKey(new Date())?"היום":d.toLocaleDateString("he-IL",{day:"numeric",month:"long",year:"numeric"})))}}const b=node("div","bubble "+(m.role==="user"?"user":"bot"));if(m.taskId){const t=tasks.find(x=>x.id===m.taskId);if(t){b.classList.add("task");if(t.sos){b.classList.add("sos-task");b.append(sosBadge())}const state=t.status==="done"?"בוצע":t.alarmState==="scheduled"?"התזכורת נקבעה":t.remind?statusNames[t.alarmState]||"הצלצול לא תוזמן":"המשימה נשמרה";b.append(node("div","status "+(t.remind&&["failed","permission","missed"].includes(t.alarmState)?"warn":""),state),node("span","task-title",t.title),node("div","time",formatted(t.dueAt)));if(m.tentative)b.append(node("div","time","בחרתי 12:00 כברירת מחדל"));b.append(detailBlock(t));const footer=node("div","task-card-footer");footer.append(node("span","category-tag",catText(t.category)),completeButton(t,"chat-complete"),button("עריכה","chip",()=>edit(t.id)));b.append(footer);if(t.alarmState==="permission")b.append(button("הפעל הרשאות","chip",showSetup))}else continue}else{b.classList.add("plain");b.append(node("span","message-text",m.text||""))}if(m.at){const stamp=node("span","message-stamp",new Date(m.at).toLocaleTimeString("he-IL",{hour:"2-digit",minute:"2-digit",hour12:false}));if(m.role==="user"){const sent=node("span","sent-mark","✓✓");sent.setAttribute("aria-label","נשלח");stamp.append(sent)}b.append(stamp)}wireCopy(b,m);wrap.append(b)}
  if(aiRequest){const typing=node("div","bubble bot typing");typing.setAttribute("aria-label","MindDrop מקלידה");typing.append(node("i"),node("i"),node("i"),node("span","","מקלידה…"));if(aiRequest.model&&aiPreference==="deep")typing.append(button("מצב מהיר","chip",()=>fallbackAi("ממשיכה במצב מהיר.")));wrap.append(typing)}
  else renderDraft(wrap);
  renderTip();
@@ -235,8 +249,9 @@ function finishRequest(req,run){
  req.timer=setTimeout(()=>{if(aiRequest!==req||req.scope!==scope)return;aiRequest=null;pollAi();renderAi();try{run()}catch(e){addMessage({role:"bot",text:"לא הצלחתי לעבד את ההודעה. אפשר לנסות שוב."})}},Math.max(0,req.minDelay-(performance.now()-req.started)));
 }
 function send(text){text=(text||"").trim();if(!text)return;if(aiRequest){tell("רגע, אני עדיין מעבדת את ההודעה הקודמת.");return}
+ const original=text,correction=MindParser.correctWeekdays(text);if(correction.ambiguous.length){addMessage({role:"user",text:original});addMessage({role:"bot",text:"לאיזה יום התכוונת? "+correction.ambiguous[0].candidates.join(" או ")+". כתוב שוב עם היום הנכון."});return}text=correction.text;
  const at=new Date(),req={id:String(Date.now())+"-"+(++aiSequence),scope,text,at,pending:pending?JSON.parse(JSON.stringify(pending)):null,started:performance.now(),minDelay:aiEnabled?500:0,model:false};
- aiRequest=req;advanceTip();addMessage({role:"user",text});renderAi();
+ aiRequest=req;advanceTip();addMessage({role:"user",text:original});if(correction.edits.length)addMessage({role:"bot",text:"תיקנתי את שם היום: "+correction.edits.map(x=>x.join(" ← ")).join(", ")});renderAi();
  try{
   const normalized=MindParser.normalize(text).replace(/[.!?]+$/,"").trim();
   const stated=normalized.match(/^(?:היי[, ]+)?(?:קוראים לי|שמי)\s+([א-תA-Za-z][א-תA-Za-z'״׳ -]{0,47})$/);
@@ -318,7 +333,9 @@ function processResult(parsed){try{
   addMessage({role:"bot",text:summary});
  }
  }catch(e){addMessage({role:"bot",text:"לא ניתן להשלים את הפעולה: "+e.message})}}
-function applyTheme(){const dark=theme==="dark"||(theme==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.theme=dark?"dark":"light";document.querySelectorAll("[data-theme]").forEach(b=>{if(b.tagName==="BUTTON"){b.classList.toggle("selected",b.dataset.theme===theme);b.setAttribute("aria-pressed",String(b.dataset.theme===theme))}});try{native?.setTheme(dark)}catch{}}
+let palette="purple";try{palette=localStorage.getItem("minddrop.palette")==="green"?"green":"purple"}catch{}
+function applyPalette(){document.documentElement.dataset.palette=palette;document.querySelectorAll("[data-palette]").forEach(b=>{b.classList.toggle("selected",b.dataset.palette===palette);b.setAttribute("aria-pressed",String(b.dataset.palette===palette))})}
+function applyTheme(){applyPalette();const dark=theme==="dark"||(theme==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.theme=dark?"dark":"light";document.querySelectorAll("[data-theme]").forEach(b=>{if(b.tagName==="BUTTON"){b.classList.toggle("selected",b.dataset.theme===theme);b.setAttribute("aria-pressed",String(b.dataset.theme===theme))}});try{native?.setTheme(dark)}catch{}}
 function options(el,items,all){el.replaceChildren();if(all)el.append(new Option(all,"all"));for(const [key,label] of Object.entries(items))el.append(new Option(typeof label==="string"?label:label.emoji+" "+label.name,key))}
 function visibleMode(t){let m=mode;if(m==="auto")m=new Date().getDay()===6?"shabbat":"all";return m==="all"||(m==="work"?t.category==="work":m==="home"?t.category==="home"||t.category==="personal":m==="shabbat"?t.category!=="work":true)}
 function showTimeline(cat="all",priority="all"){completed=false;$("toggleCompleted").textContent="פתוחות";$("toggleCompleted").setAttribute("aria-pressed","false");$("filterCategory").value=cat;$("filterPriority").value=priority;changeScreen("timeline")}
@@ -615,7 +632,7 @@ function renderCloud(){
  $("signedInEmail").textContent=cloud.email||"";$("syncDetail").textContent=cloud.syncStatus||"";
  $("installedVersion").textContent=cloud.version||"3.9.7";
  $("accountNotice").textContent=cloud.notice||"";$("cloudNotice").textContent=cloud.notice||"";
- $("loginButton").disabled=!!cloud.busy||!native?.accountLogin;$("signupButton").disabled=$("loginButton").disabled;
+ $("loginButton").disabled=!!cloud.busy||!native?.accountLogin;$("signupButton").disabled=$("loginButton").disabled;$("resendEmail").disabled=!!cloud.busy||!native?.resendConfirmation;
  $("logoutButton").disabled=!!cloud.busy;$("checkUpdates").disabled=!!cloud.busy||!native?.checkUpdates;
  $("downloadUpdate").classList.toggle("hidden",!cloud.update);$("downloadUpdate").disabled=!!cloud.busy;
  $("updateBanner").classList.toggle("hidden",!cloud.update);
@@ -654,6 +671,7 @@ $("input").addEventListener("focus",()=>requestAnimationFrame(scrollBottom));
 function updateViewport(){requestAnimationFrame(()=>{window.scrollTo(0,0);resizeInput();scrollBottom()})}
 window.addEventListener("resize",updateViewport);window.visualViewport?.addEventListener("resize",updateViewport);updateViewport();
 document.querySelectorAll("button[data-theme]").forEach(b=>b.onclick=()=>{theme=b.dataset.theme;persist("minddrop.theme",theme);applyTheme()});
+document.querySelectorAll("button[data-palette]").forEach(b=>b.onclick=()=>{palette=b.dataset.palette;try{localStorage.setItem("minddrop.palette",palette)}catch{}applyPalette()});
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change",applyTheme);
 applyTheme();
 $("openAccount").onclick=()=>{cloud=getCloud();renderCloud();$("accountDialog").showModal()};$("welcomeAccount").onclick=$("openAccount").onclick;
@@ -661,7 +679,7 @@ $("closeAccount").onclick=()=>{$("accountPassword").value="";$("accountDialog").
 $("continueLocal").onclick=$("closeAccount").onclick;
 function authSubmit(signup){if(!$("accountForm").reportValidity())return;const pwd=$("accountPassword").value;native?.accountLogin($("accountEmail").value,pwd,signup);$("accountPassword").value="";$("accountNotice").textContent=signup?"יוצר חשבון...":"מתחבר..."}
 $("accountForm").onsubmit=e=>{e.preventDefault();authSubmit(false)};
-$("signupButton").onclick=()=>authSubmit(true);
+$("signupButton").onclick=()=>authSubmit(true);$("resendEmail").onclick=()=>{const email=$("accountEmail");if(email.reportValidity())native?.resendConfirmation?.(email.value)};
 $("syncNow").onclick=()=>native?.syncTasks();
 $("importLocal").onclick=showImport;$("skipImport").onclick=()=>$("importDialog").close();
 $("confirmImport").onclick=()=>{importPending=true;$("importDialog").close();native?.importGuest()};
