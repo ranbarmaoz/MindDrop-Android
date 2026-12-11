@@ -9,6 +9,7 @@ public class AlarmReceiver extends BroadcastReceiver {
   if(retry&&"ringing".equals(t.optString("alarmState"))&&due==i.getLongExtra("at",-1)&&AlarmService.active())return;
   boolean first=!"ringing".equals(t.optString("alarmState"));
   if(!AlarmPolicy.eligible(t.optBoolean("remind"),t.optString("status"),due)||!AlarmPolicy.acceptableDelivery(t.optString("alarmState"),due,i.getLongExtra("at",-1),retry,AlarmService.active(),System.currentTimeMillis()))return;
+  if(AlarmMute.isPaused(c)){AlarmMute.skipElapsed(c,System.currentTimeMillis());AlarmService.changed(c);return;}
   AlarmDiagnostics.log(c,retry?"recovered":"received",due,"");
   if(first){TaskStore.change(t,"audioDue",due);TaskStore.change(t,"audioState",AlarmPolicy.initialAudio(AlarmMute.suppressSound(c,due)));}
   TaskStore.change(t,"alarmState","ringing");TaskStore.put(c,t);AlarmService.changed(c);

@@ -53,7 +53,7 @@ final class QuietReminder {
  private static void notifyCheck(Context c,String session,int step){
   if(!notificationsAllowed(c))return;
   String elapsed=step==1?"שעה":step==2?"שעתיים":"שלוש שעות";
-  String message="מצב שקט פעיל כבר "+elapsed+". האם להשאיר את ההתראות מושתקות?";
+  String message=(AlarmMute.isPaused(c)?"השהיית התראות פעילה כבר ":"מצב שקט פעיל כבר ")+elapsed+". האם להשאיר את המצב הנוכחי?";
   if(step==3)message+=" זו התזכורת האחרונה.";
   Intent open=new Intent(c,MainActivity.class).setAction(Intent.ACTION_MAIN)
     .setData(Uri.parse("minddrop://quiet/settings")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP);

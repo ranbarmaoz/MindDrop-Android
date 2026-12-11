@@ -50,11 +50,11 @@ final class AlarmOverlay {
   windowContext=wc;wm=(WindowManager)wc.getSystemService(Context.WINDOW_SERVICE);
  }
  AlarmOverlay(Context activity,FrameLayout root){app=activity;windowContext=activity;host=root;wm=null;}
- void showCurrent(){
+ void showCurrent(){if(AlarmMute.isPaused(app)){clear();return;}
   java.util.List<JSONObject> q=TaskStore.ringing(app),kept=OverlayStore.all(app);
   if(!q.isEmpty())update(q.get(0),q.size(),kept.size());else if(!kept.isEmpty())update(kept.get(0),0,kept.size());else clear();
  }
- void update(JSONObject t,int count,int retainedCount){
+ void update(JSONObject t,int count,int retainedCount){if(AlarmMute.isPaused(app)){clear();return;}
   String nextScope=TaskStore.scope(app);
   String next=t.optString("id")+"|"+t.optLong("dueAt")+"|"+nextScope+"|"+t.optString("visualState","ringing")+"|"+TaskStore.audioState(t)+"|"+AlarmMute.isMuted(app);
   boolean changed=!next.equals(taskKey), countChanged=waiting!=count||retained!=retainedCount;

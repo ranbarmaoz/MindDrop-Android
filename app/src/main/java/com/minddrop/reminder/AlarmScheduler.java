@@ -44,7 +44,7 @@ final class AlarmScheduler {
  static void reconcilePermissions(Context c){reconcile(c,false);}
  static void restore(Context c){reconcile(c,true);}
  private static void reconcile(Context c,boolean restore){synchronized(TaskStore.class){
-  boolean exact=exactAllowed(c);long now=System.currentTimeMillis();JSONArray a=TaskStore.all(c);
+  boolean exact=exactAllowed(c);long now=System.currentTimeMillis();if(AlarmMute.isPaused(c))AlarmMute.skipElapsed(c,now);JSONArray a=TaskStore.all(c);
   for(int i=0;i<a.length();i++){JSONObject t=a.optJSONObject(i);if(t==null)continue;long due=t.optLong("dueAt");String state=t.optString("alarmState");
    if(!AlarmPolicy.eligible(t.optBoolean("remind"),t.optString("status"),due)||(!AlarmPolicy.unacknowledged(state)&&!"muted".equals(state)))continue;
    // Migrate old mute-suppressed alarms: rearm future reminders, never replay old ones.

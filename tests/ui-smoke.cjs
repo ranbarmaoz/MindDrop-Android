@@ -33,11 +33,11 @@ await page.locator('#alarmNow').getByRole('button',{name:'הסר מהמסך'}).c
 // Quiet switch suppresses only audio: keep active card, deliver future muted reminders and never replay sound.
 await page.evaluate(()=>window.mockAlarm());assert.ok(await page.locator('#alarmNow').isVisible());
 await page.locator('#alarmNow').getByRole('button',{name:'מצב שקט מתמשך',exact:true}).click();assert.ok(await page.locator('#alarmNow').isVisible());assert.match(await page.locator('#alarmNow').textContent(),/הצליל כבוי/);
-assert.equal(await page.locator('#quietToggle').getAttribute('aria-checked'),'true');assert.match(await page.locator('#quietLabel').textContent(),/התראות ללא צליל/);assert.match(await page.locator("#quietSettingsInfo").textContent(),/שעה, שעתיים ושלוש שעות/);
+assert.equal(await page.locator('#quietToggle').getAttribute('aria-checked'),'true');assert.equal(await page.locator('#quietLabel').textContent(),'שקט');assert.match(await page.locator("#quietSettingsInfo").textContent(),/שעה, שעתיים ושלוש שעות/);
 await page.evaluate(()=>window.mockAlarm(true));assert.ok(await page.locator('#alarmNow').isVisible());assert.match(await page.locator('#alarmNow').textContent(),/הצליל כבוי/);
 await page.locator('#settings').click();assert.ok(await page.locator('#tryAlarm').isEnabled());assert.ok(await page.locator('#previewTone').isDisabled());await page.locator('#closeSetup').click();
 if(shot)await page.screenshot({path:path.join(shot,'minddrop-global-quiet.png')});
-await page.locator('#quietToggle').click();assert.equal(await page.locator('#quietToggle').getAttribute('aria-checked'),'false');assert.ok(await page.locator('#alarmNow').isVisible());assert.match(await page.locator('#alarmNow').textContent(),/הצליל כבוי/);await page.locator('#alarmNow').getByRole('button',{name:'✓ בוצע',exact:true}).click();await page.locator('#alarmNow').getByRole('button',{name:'הסר מהמסך'}).click();
+await page.locator('#quietToggle').click();await page.locator('[data-alarm-mode="normal"]').click();assert.equal(await page.locator('#quietToggle').getAttribute('aria-checked'),'false');assert.ok(await page.locator('#alarmNow').isVisible());assert.match(await page.locator('#alarmNow').textContent(),/הצליל כבוי/);await page.locator('#alarmNow').getByRole('button',{name:'✓ בוצע',exact:true}).click();await page.locator('#alarmNow').getByRole('button',{name:'הסר מהמסך'}).click();
 await page.evaluate(()=>window.mockAlarm());assert.ok(await page.locator('#alarmNow').isVisible());
 await page.locator('#alarmNow').getByRole('button',{name:'✓ בוצע',exact:true}).click();await page.locator('#alarmNow').getByRole('button',{name:'הסר מהמסך'}).click();
 async function idle(p=page){await p.waitForFunction(()=>!document.querySelector('#send').disabled)}

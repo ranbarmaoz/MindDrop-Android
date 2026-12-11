@@ -508,23 +508,29 @@ function renderAlarmDiagnostics(){
 }
 // The local alarm presentation is independent of the chat, its model, and cloud sync.
 let globalMuted=false,quietBusy=false,quietTimer=null;
+let alarmMode="normal";
+const modeText={normal:"רגיל",silent:"שקט",paused:"מושהה"};
 function renderQuiet(){
- try{globalMuted=native?.globalMute?!!native.globalMute():!!permissions.muted}catch{}
- $("quietBar").dataset.muted=String(globalMuted);$("quietToggle").setAttribute("aria-checked",String(globalMuted));
- $("quietLabel").textContent=globalMuted?"מצב שקט · התראות ללא צליל":"צלצולים והתראות פעילים";
- $("quietAction").textContent=globalMuted?"בטל השתקה":"השתק צלילים";
- $("quietSettings").textContent=globalMuted?"בטל השתקה":"השתק צלילים";
- const canCheck=typeof native?.quietReminderAvailable!=="function"||native.quietReminderAvailable();
- $("quietSettingsInfo").textContent="משתיק צלצולים, רטט וצלילי פעולות בלבד. התראות משימות וחלונות צפים ממשיכים להופיע. אם ההשתקה נשארת פעילה, תישלח תזכורת שקטה לאחר שעה, שעתיים ושלוש שעות. ההשתקה תסתיים רק בהסכמתך."+(!canCheck?" כדי לקבל את התזכורות על ההשתקה יש לאפשר התראות בהגדרות המכשיר.":"");
- $("quietToggle").disabled=!native?.setGlobalMute||quietBusy;$("quietSettings").disabled=$("quietToggle").disabled;if($("setup").open)renderTone();
+ try{globalMuted=native?.globalMute?!!native.globalMute():!!permissions.muted;alarmMode=native?.notificationMode?native.notificationMode():(globalMuted?"silent":"normal")}catch{}
+ if(!Object.prototype.hasOwnProperty.call(modeText,alarmMode))alarmMode="normal";
+ const bar=$("quietBar"),label=$("quietLabel");bar.dataset.mode=alarmMode;label.hidden=alarmMode==="normal";label.textContent=alarmMode==="normal"?"":modeText[alarmMode];
+ $("quietIcon").replaceChildren(document.querySelector('[data-alarm-mode="'+alarmMode+'"] svg').cloneNode(true));
+ $("quietToggle").setAttribute("aria-label","מצב התראות: "+modeText[alarmMode]);$("quietToggle").setAttribute("aria-checked",String(globalMuted));
+ $("quietToggle").disabled=quietBusy||(!native?.setNotificationMode&&!native?.setGlobalMute);
+ for(const b of document.querySelectorAll("[data-alarm-mode]")){b.setAttribute("aria-pressed",String(b.dataset.alarmMode===alarmMode));b.disabled=quietBusy||(b.dataset.alarmMode==="paused"&&!native?.setNotificationMode)}
+ $("quietSettings").value=alarmMode;$("quietSettings").disabled=$("quietToggle").disabled;
+ $("quietSettingsInfo").textContent="רגיל: צליל, רטט וחלון צף. שקט: חלונות צפים ללא צליל או רטט. מושהה: אין התראות משימות; המשימות נשמרות. בשקט ובהשהיה יופיעו בדיקות מצב שקטות לאחר שעה, שעתיים ושלוש שעות.";
+ if($("setup").open)renderTone();
 }
-function toggleQuiet(){
- if(quietBusy||!native?.setGlobalMute)return;
- quietBusy=true;renderQuiet();
- quietTimer=setTimeout(()=>{quietBusy=false;refresh();tell("בדוק שמצב השקט השתנה.")},3000);
- try{native.setGlobalMute(!globalMuted)}catch{clearTimeout(quietTimer);quietBusy=false;renderQuiet();tell("לא ניתן לשנות את מצב השקט.")}
+function closeQuietMenu(){$("quietMenu").classList.add("hidden");$("quietToggle").setAttribute("aria-expanded","false")}
+function setAlarmMode(value){
+ closeQuietMenu();if(quietBusy||value===alarmMode)return;
+ if(!native?.setNotificationMode&&(!native?.setGlobalMute||value==="paused"))return;
+ quietBusy=true;renderQuiet();quietTimer=setTimeout(()=>{quietBusy=false;refresh();tell("בדוק שמצב ההתראות השתנה.")},3000);
+ try{if(native.setNotificationMode)native.setNotificationMode(value);else native.setGlobalMute(value==="silent")}catch{clearTimeout(quietTimer);quietBusy=false;renderQuiet();tell("לא ניתן לשנות מצב התראות.")}
 }
-window.globalMuteChanged=ok=>{clearTimeout(quietTimer);quietBusy=false;refresh();if(!ok)tell("לא ניתן היה להשלים את שינוי מצב השקט.");else tell(globalMuted?"מצב שקט הופעל. כל התזכורות יופיעו ללא צליל.":"הצלצולים העתידיים חזרו לפעול.")};
+function toggleQuiet(){setAlarmMode(globalMuted?"normal":"silent")}
+window.globalMuteChanged=ok=>{clearTimeout(quietTimer);quietBusy=false;refresh();tell(!ok?"לא ניתן להשלים את השינוי.":alarmMode==="paused"?"התראות מושהות. המשימות נשמרות בציר הזמן.":alarmMode==="silent"?"התראות שקטות הופעלו.":"ההתראות העתידיות חזרו לפעול.")};
 // Sound selection is device-wide and independent of the account and chat.
 let tonePreviewActive=false,tonePreviewTimer=null;
 function stopTonePreview(){
@@ -573,7 +579,7 @@ function renderAlarmPresentation(force=false){
  if(!native?.alarmPresentation||!box)return;
  let p;try{p=JSON.parse(native.alarmPresentation())}catch{return}
  const card=p.card;
- if(!card||!card.id||p.localAttached){box.classList.add("hidden");box.replaceChildren();alarmNowKey="";alarmNowSignature="";return}
+ if(alarmMode==="paused"||!card||!card.id||p.localAttached){box.classList.add("hidden");box.replaceChildren();alarmNowKey="";alarmNowSignature="";return}
  const state=card.visualState||"ringing",handled=state==="done"||state==="snoozed",silent=!handled&&card.audioState==="silent",key=scope+"|"+card.id+"|"+card.dueAt+"|"+state;
  if(key!==alarmNowKey){alarmNowKey=key;alarmNowMode="";alarmNowExpanded=false}
  const signature=JSON.stringify([p.ringing,p.retained,p.queueTitles,card,alarmNowMode,alarmNowExpanded,globalMuted]);
@@ -687,7 +693,7 @@ $("logoutButton").onclick=()=>$("logoutDialog").showModal();$("cancelLogout").on
 $("confirmLogout").onclick=()=>{$("logoutDialog").close();native?.accountLogout()};
 $("updateBanner").onclick=()=>{showSetup();$("updateInfo").scrollIntoView({block:"center"});};$("checkUpdates").onclick=()=>native?.checkUpdates();$("downloadUpdate").onclick=()=>native?.downloadUpdate();
 document.querySelectorAll("[data-ai-pref]").forEach(b=>b.onclick=()=>{aiPreference=b.dataset.aiPref;persist("minddrop.aiPreference",aiPreference);renderAi()});
-$("quietToggle").onclick=toggleQuiet;$("quietSettings").onclick=toggleQuiet;
+$("quietToggle").onclick=()=>{const hidden=$("quietMenu").classList.toggle("hidden");$("quietToggle").setAttribute("aria-expanded",String(!hidden))};$("quietSettings").onchange=e=>setAlarmMode(e.target.value);document.querySelectorAll("[data-alarm-mode]").forEach(b=>b.onclick=()=>setAlarmMode(b.dataset.alarmMode));document.addEventListener("pointerdown",e=>{if(!$("quietBar").contains(e.target))closeQuietMenu()});document.addEventListener("keydown",e=>{if(e.key==="Escape"){closeQuietMenu();clearCopySelection()}});
 $("aiToggle").onclick=()=>{
  aiEnabled=!aiEnabled;persist("minddrop.aiEnabled",aiEnabled);
  if(!aiEnabled&&aiRequest?.model&&!aiRequest.finishing){aiRequest.minDelay=0;fallbackAi("עברתי למצב מיידי, בלי מודל AI.")}

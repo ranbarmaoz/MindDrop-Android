@@ -24,13 +24,13 @@ public class AlarmService extends Service {
  static boolean active(){return handling;}
  static void refreshPresentation(Context c){
   changed(c);
-  if(presenting||!TaskStore.ringing(c).isEmpty()||!OverlayStore.all(c).isEmpty()){
+  if(presenting||instance!=null||!TaskStore.ringing(c).isEmpty()||(!AlarmMute.isPaused(c)&&!OverlayStore.all(c).isEmpty())){
    try{c.startForegroundService(new Intent(c,AlarmService.class).setAction("refresh"));}catch(Exception ignored){}
   }
  }
  static void changed(Context c){try{c.sendBroadcast(new Intent(PRESENTATION_CHANGED).setPackage(c.getPackageName()));}catch(Exception ignored){}}
  static void resumePresentation(Context c){
-  if(presenting)return;
+  if(presenting||AlarmMute.isPaused(c))return;
   if(TaskStore.ringing(c).isEmpty()&&(OverlayStore.all(c).isEmpty()||!Settings.canDrawOverlays(c)))return;
   try{c.startForegroundService(new Intent(c,AlarmService.class).setAction("presentation"));}catch(Exception ignored){}
  }
@@ -44,7 +44,7 @@ public class AlarmService extends Service {
   NotificationChannel silentAlarm=new NotificationChannel(SILENT_ALARM_CHANNEL,"תזכורות משימות ללא צליל",NotificationManager.IMPORTANCE_HIGH);silentAlarm.setDescription("חלון תזכורת מלא ללא צליל או רטט");silentAlarm.setSound(null,null);silentAlarm.enableVibration(false);silentAlarm.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);n.createNotificationChannel(silentAlarm);
   NotificationChannel quiet=new NotificationChannel(VISUAL_CHANNEL,"התראות שטופלו וממתינות להסרה",NotificationManager.IMPORTANCE_LOW);quiet.setSound(null,null);quiet.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);n.createNotificationChannel(quiet);
  }
- static void fallback(Context c,JSONObject task){
+ static void fallback(Context c,JSONObject task){if(AlarmMute.isPaused(c))return;
   try{ensureChannel(c);String id=task.optString("id");Intent screen=new Intent(c,AlarmActivity.class).setData(Uri.parse("minddrop://fallback/"+id)).putExtra("id",id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP);
    PendingIntent pi=PendingIntent.getActivity(c,0,screen,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
    Notification.Builder builder=new Notification.Builder(c,AlarmMute.suppressSound(c,task.optLong("dueAt"))?SILENT_ALARM_CHANNEL:CHANNEL).setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle((task.optBoolean("sos")?"SOS · ":"")+task.optString("title")).setContentText("התזכורת ממתינה לפעולה · לחץ לפתיחה או תזמון מותאם").setCategory(Notification.CATEGORY_ALARM).setVisibility(Notification.VISIBILITY_PRIVATE).setOngoing(true).setContentIntent(pi).setFullScreenIntent(pi,true);
@@ -117,6 +117,7 @@ public class AlarmService extends Service {
     }
    }
   }
+  if(AlarmMute.isPaused(this)){stopSound();running=false;handling=false;presenting=false;watchdog.removeCallbacks(safetyCheck);overlay.clear();nm.cancel(FALLBACK_ID);stopForeground(STOP_FOREGROUND_REMOVE);nm.cancel(NOTIFICATION_ID);changed(this);stopSelf();return START_NOT_STICKY;}
   // A muted or previously silenced occurrence must never regain sound on refresh/resume.
   if(AlarmMute.isMuted(this))silenceForMute(this);
   List<JSONObject> queue=TaskStore.ringing(this);

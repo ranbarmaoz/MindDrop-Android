@@ -96,6 +96,8 @@ public class MainActivity extends Activity{
   @JavascriptInterface public void shareInstallerApk(){runOnUiThread(()->InstallerShare.share(MainActivity.this));}
   @JavascriptInterface public boolean quietReminderAvailable(){return QuietReminder.notificationsAllowed(MainActivity.this);}
   @JavascriptInterface public void copyChatMessage(String text){if(text==null||text.length()>20000)return;runOnUiThread(()->{android.content.ClipboardManager cb=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(cb!=null)cb.setPrimaryClip(android.content.ClipData.newPlainText("mindDrop",text));});}
+  @JavascriptInterface public String notificationMode(){return AlarmMute.mode(MainActivity.this);}
+  @JavascriptInterface public void setNotificationMode(String mode){runOnUiThread(()->{boolean ok=false;try{ok=AlarmMute.setMode(MainActivity.this,mode);}catch(Exception ignored){}showAlarmCard();if(web!=null)web.evaluateJavascript("window.globalMuteChanged && window.globalMuteChanged("+ok+")",null);});}
   @JavascriptInterface public boolean globalMute(){return AlarmMute.isMuted(MainActivity.this);}
   @JavascriptInterface public void setGlobalMute(boolean muted){runOnUiThread(()->{
    boolean ok=false;try{ok=AlarmMute.set(MainActivity.this,muted);}catch(Exception ignored){}
@@ -171,7 +173,7 @@ public class MainActivity extends Activity{
   @JavascriptInterface public String permissions(){JSONObject p=new JSONObject();TaskStore.change(p,"muted",AlarmMute.isMuted(MainActivity.this));TaskStore.change(p,"exact",AlarmScheduler.exactAllowed(MainActivity.this));TaskStore.change(p,"notifications",AlarmScheduler.notificationsAllowed(MainActivity.this));TaskStore.change(p,"fullScreen",Build.VERSION.SDK_INT<34||getSystemService(NotificationManager.class).canUseFullScreenIntent());TaskStore.change(p,"alarmVolume",AlarmDiagnostics.alarmVolume(MainActivity.this));TaskStore.change(p,"unrestricted",AlarmDiagnostics.unrestricted(MainActivity.this));TaskStore.change(p,"xiaomi",AlarmDiagnostics.xiaomi());TaskStore.change(p,"overlay",Settings.canDrawOverlays(MainActivity.this));return p.toString();}
   private JSONArray alarmNames(List<JSONObject> q,List<JSONObject> kept){JSONArray names=new JSONArray();for(JSONObject x:q)names.put(x.optString("title"));for(JSONObject x:kept)names.put(x.optString("title")+" ✓");return names;}
  @JavascriptInterface public String alarmPresentation(){synchronized(TaskStore.class){
-   List<JSONObject> q=TaskStore.ringing(MainActivity.this),kept=OverlayStore.all(MainActivity.this);
+   List<JSONObject> q=AlarmMute.isPaused(MainActivity.this)?Collections.emptyList():TaskStore.ringing(MainActivity.this),kept=AlarmMute.isPaused(MainActivity.this)?Collections.emptyList():OverlayStore.all(MainActivity.this);
    JSONObject p=new JSONObject();TaskStore.change(p,"ringing",q.size());TaskStore.change(p,"retained",kept.size());TaskStore.change(p,"attached",AlarmOverlay.isAttached());TaskStore.change(p,"localAttached",AlarmOverlay.isLocalAttached());TaskStore.change(p,"queueTitles",alarmNames(q,kept));TaskStore.change(p,"card",!q.isEmpty()?q.get(0):!kept.isEmpty()?kept.get(0):null);return p.toString();
   }}
   @JavascriptInterface public void alarmCardAction(String id,String action,int mins,long due,String state,String who){runOnUiThread(()->{
@@ -185,7 +187,7 @@ public class MainActivity extends Activity{
   });}
   @JavascriptInterface public String alarmDiagnostics(){return AlarmDiagnostics.events(MainActivity.this);}
   @JavascriptInterface public void openDeviceSettings(){runOnUiThread(()->{try{startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));}catch(Exception ignored){}});}
-  @JavascriptInterface public void openRinging(){runOnUiThread(()->{if(!TaskStore.ringing(MainActivity.this).isEmpty()){showAlarmCard();try{startActivity(new Intent(MainActivity.this,AlarmActivity.class));}catch(Exception e){AlarmDiagnostics.log(MainActivity.this,"alarm_screen_failed",0,e.getClass().getSimpleName());showAlarmCard();}}});}
+  @JavascriptInterface public void openRinging(){runOnUiThread(()->{if(!AlarmMute.isPaused(MainActivity.this)&&!TaskStore.ringing(MainActivity.this).isEmpty()){showAlarmCard();try{startActivity(new Intent(MainActivity.this,AlarmActivity.class));}catch(Exception e){AlarmDiagnostics.log(MainActivity.this,"alarm_screen_failed",0,e.getClass().getSimpleName());showAlarmCard();}}});}
   @JavascriptInterface public void setTheme(boolean dark){runOnUiThread(()->MainActivity.this.setTheme(dark));}
   @JavascriptInterface public void requestOverlayPermission(){runOnUiThread(()->requestOverlay());}
   @JavascriptInterface public void requestSetup(){runOnUiThread(()->setup());}
