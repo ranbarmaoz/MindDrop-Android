@@ -112,7 +112,7 @@ public class AlarmService extends Service {
       else {if(original!=null)OverlayStore.retain(this,original,"snoozed",at);AlarmDiagnostics.log(this,"snoozed",originalDue,"");}
      }
     }else if("cancel".equals(action)||"done".equals(action)){
-     if("done".equals(action))OverlayStore.retain(this,t,"done",0);else OverlayStore.remove(this,id);
+     if("done".equals(action)){RecurringTask.advance(this,t);OverlayStore.retain(this,t,"done",0);}else OverlayStore.remove(this,id);
      AlarmScheduler.cancel(this,id);TaskStore.change(t,"alarmState","done".equals(action)?"stopped":"cancelled");TaskStore.change(t,"remind",false);if("done".equals(action))TaskStore.change(t,"status","done");TaskStore.change(t,"updatedAt",System.currentTimeMillis());TaskStore.put(this,t);AlarmDiagnostics.log(this,action,originalDue,"");if("done".equals(action))TaskFeedback.play(this,"done");
     }
    }

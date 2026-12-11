@@ -202,10 +202,13 @@ public class MainActivity extends Activity{
    String cat=input.optString("category","other");if(!TaskStore.activeCategory(MainActivity.this,cat))cat="other";t.put("category",cat);
    String pri=input.optString("priority","important");if(!Arrays.asList("urgent","important","low").contains(pri))pri="important";t.put("priority",pri);t.put("sos",input.optBoolean("sos",old!=null&&old.optBoolean("sos")));
    long at=input.optLong("dueAt",0);t.put("dueAt",at>0?at:JSONObject.NULL);t.put("remind",input.optBoolean("remind")&&at>0);t.put("status","done".equals(input.optString("status"))?"done":"open");t.put("createdAt",old==null?System.currentTimeMillis():old.optLong("createdAt"));t.put("updatedAt",System.currentTimeMillis());
+   boolean recurringCompletion=old!=null&&"open".equals(old.optString("status"))&&"done".equals(t.optString("status"))&&old.optJSONObject("repeat")!=null;
+   JSONObject rule=recurringCompletion?old.optJSONObject("repeat"):RecurringTask.rule(input,old,t);if(rule!=null)t.put("repeat",rule);
+   if(recurringCompletion)RecurringTask.advance(MainActivity.this,old);
    // Explicit edits reschedule only if relevant, preserving a stopped alarm on a category/title-only change.
    boolean unchanged=old!=null&&old.optLong("dueAt")==t.optLong("dueAt")&&old.optBoolean("remind")==t.optBoolean("remind")&&old.optString("status").equals(t.optString("status"))&&!input.optBoolean("retry");
    if(unchanged){TaskStore.copyAlarmRuntime(old,t);TaskStore.put(MainActivity.this,t);}else{t=AlarmScheduler.schedule(MainActivity.this,t);}
-   if(old!=null&&input.optBoolean("undoable"))rememberUndo(old,t);
+   if(old!=null&&input.optBoolean("undoable")&&!recurringCompletion)rememberUndo(old,t);
    if(cloud!=null)timer.post(()->cloud.sync());
    return t.toString();
   }catch(Exception e){JSONObject err=new JSONObject();TaskStore.change(err,"error",e.getMessage()==null?"שמירה נכשלה":e.getMessage());return err.toString();}}}
