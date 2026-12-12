@@ -8,6 +8,7 @@ final class RecurringTask {
  static JSONObject rule(JSONObject input,JSONObject old,JSONObject task){
   JSONObject prior=old==null?null:old.optJSONObject("repeat");
   if(!input.has("repeat"))return prior;
+  if(prior!=null&&input.has("repeatSeries")&&!input.optBoolean("repeatSeries"))return prior;
   if(input.isNull("repeat"))return null;
   JSONObject supplied=input.optJSONObject("repeat");if(supplied==null)return null;
   if(prior!=null&&(!input.has("repeatSeries")||!input.optBoolean("repeatSeries")))return prior;

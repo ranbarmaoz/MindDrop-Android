@@ -202,6 +202,7 @@ public class MainActivity extends Activity{
    String cat=input.optString("category","other");if(!TaskStore.activeCategory(MainActivity.this,cat))cat="other";t.put("category",cat);
    String pri=input.optString("priority","important");if(!Arrays.asList("urgent","important","low").contains(pri))pri="important";t.put("priority",pri);t.put("sos",input.optBoolean("sos",old!=null&&old.optBoolean("sos")));
    long at=input.optLong("dueAt",0);t.put("dueAt",at>0?at:JSONObject.NULL);t.put("remind",input.optBoolean("remind")&&at>0);t.put("status","done".equals(input.optString("status"))?"done":"open");t.put("createdAt",old==null?System.currentTimeMillis():old.optLong("createdAt"));t.put("updatedAt",System.currentTimeMillis());
+   if(old!=null&&old.optJSONObject("repeat")!=null&&"done".equals(old.optString("status"))&&"open".equals(t.optString("status")))throw new IllegalArgumentException("מופע חוזר שבוצע נשמר בהיסטוריה");
    boolean recurringCompletion=old!=null&&"open".equals(old.optString("status"))&&"done".equals(t.optString("status"))&&old.optJSONObject("repeat")!=null;
    JSONObject rule=recurringCompletion?old.optJSONObject("repeat"):RecurringTask.rule(input,old,t);if(rule!=null)t.put("repeat",rule);
    if(recurringCompletion)RecurringTask.advance(MainActivity.this,old);
@@ -212,7 +213,8 @@ public class MainActivity extends Activity{
    if(cloud!=null)timer.post(()->cloud.sync());
    return t.toString();
   }catch(Exception e){JSONObject err=new JSONObject();TaskStore.change(err,"error",e.getMessage()==null?"שמירה נכשלה":e.getMessage());return err.toString();}}}
-  @JavascriptInterface public void removeAsync(String id,String scope){
+  @JavascriptInterface public void removeAsync(String id,String scope){removeRecurringAsync(id,scope,"series");}
+  @JavascriptInterface public void removeRecurringAsync(String id,String scope,String mode){
    runOnUiThread(()->{
     synchronized(TaskStore.class){
     JSONObject result=new JSONObject();
@@ -221,9 +223,10 @@ public class MainActivity extends Activity{
      JSONObject old=TaskStore.get(MainActivity.this,id);
      boolean ringing=old!=null&&"ringing".equals(old.optString("alarmState"));
      if(old==null)throw new IllegalArgumentException("המשימה כבר אינה ברשימה");
+     if(old.optJSONObject("repeat")!=null&&"open".equals(old.optString("status"))&&"occurrence".equals(mode))RecurringTask.advance(MainActivity.this,old);
      TaskStore.remove(MainActivity.this,id);
      AlarmScheduler.cancel(MainActivity.this,id);
-     rememberUndo(old,null);
+     if(old.optJSONObject("repeat")==null)rememberUndo(old,null);
      if(ringing){
       AlarmService.refreshPresentation(MainActivity.this);
      }

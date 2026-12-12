@@ -73,7 +73,7 @@ function actionFeedback(kind,title){
 }
 function doneTask(id,inCleanup=false){
  const t=tasks.find(x=>x.id===id);if(!t)return;
- const done=t.status!=="done";
+ const done=t.status!=="done";if(!done&&t.repeat){tell("מופע של תזכורת חוזרת שכבר בוצע נשמר בהיסטוריה. ערוך את המופע הבא.");return false}
  try{
   save({...t,status:done?"done":"open",remind:false,undoable:!t.repeat});
   if(done){const session=inCleanup?cleanupSession:null;if(session)MindCleanup.decide(session,id,"done");if(!t.repeat)rememberUiUndo(t,"done",[],session)}
@@ -99,7 +99,7 @@ function readCategories(){
 function save(t){let result;if(native){result=JSON.parse(native.save(JSON.stringify({...t,scope})));if(result.error)throw Error(result.error)}else{const old=tasks.find(x=>x.id===t.id);result={...t,id:old?.id||crypto.randomUUID(),createdAt:old?.createdAt||Date.now(),alarmState:t.remind?"failed":"none"};tasks=[...tasks.filter(x=>x.id!==result.id),result];persist("minddrop.preview",tasks)}readTasks();return result}
 let deleteRequest=null;
 window.deleteResult=(id,result)=>{if(!deleteRequest||deleteRequest.id!==id)return;const req=deleteRequest;deleteRequest=null;if(result.error)req.reject(Error(result.error));else req.resolve()};
-async function remove(id){if(native){if(native.removeAsync){await new Promise((resolve,reject)=>{deleteRequest={id,resolve,reject};try{native.removeAsync(id,scope)}catch(e){deleteRequest=null;reject(e)}})}else{const r=JSON.parse(native.remove(id));if(r.error)throw Error(r.error)}}else{tasks=tasks.filter(t=>t.id!==id);persist("minddrop.preview",tasks)}readTasks()}
+async function remove(id,repeatMode="series"){if(native){if(native.removeAsync){await new Promise((resolve,reject)=>{deleteRequest={id,resolve,reject};try{if(native.removeRecurringAsync)native.removeRecurringAsync(id,scope,repeatMode);else native.removeAsync(id,scope)}catch(e){deleteRequest=null;reject(e)}})}else{const r=JSON.parse(native.remove(id));if(r.error)throw Error(r.error)}}else{tasks=tasks.filter(t=>t.id!==id);persist("minddrop.preview",tasks)}readTasks()}
 function formatted(at){if(!at)return "ללא מועד";const d=new Date(at);return d.toLocaleDateString("he-IL",{weekday:"long"})+" · "+[String(d.getDate()).padStart(2,"0"),String(d.getMonth()+1).padStart(2,"0"),d.getFullYear()].join(".")+" · "+d.toLocaleTimeString("he-IL",{hour:"2-digit",minute:"2-digit",hour12:false})}
 function detailBlock(t){const el=node("details","task-details");el.append(node("summary","","פירוט המשימה"),node("p","",t.details||"טרם הוזן פירוט למשימה הישנה."));return el}
 const tipExamples=[
@@ -334,7 +334,7 @@ function processResult(parsed){try{
  }
  }catch(e){addMessage({role:"bot",text:"לא ניתן להשלים את הפעולה: "+e.message})}}
 let palette="purple";try{palette=localStorage.getItem("minddrop.palette")==="green"?"green":"purple"}catch{}
-function applyPalette(){document.documentElement.dataset.palette=palette;document.querySelectorAll("[data-palette]").forEach(b=>{b.classList.toggle("selected",b.dataset.palette===palette);b.setAttribute("aria-pressed",String(b.dataset.palette===palette))})}
+function applyPalette(){document.documentElement.dataset.palette=palette;const logo=document.querySelector(".brand-mark img");if(logo)logo.src=palette==="green"?"brand-mark-green.svg":"brand-mark.svg";document.querySelectorAll("[data-palette]").forEach(b=>{b.classList.toggle("selected",b.dataset.palette===palette);b.setAttribute("aria-pressed",String(b.dataset.palette===palette))})}
 function applyTheme(){applyPalette();const dark=theme==="dark"||(theme==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.theme=dark?"dark":"light";document.querySelectorAll("[data-theme]").forEach(b=>{if(b.tagName==="BUTTON"){b.classList.toggle("selected",b.dataset.theme===theme);b.setAttribute("aria-pressed",String(b.dataset.theme===theme))}});try{native?.setTheme(dark)}catch{}}
 function options(el,items,all){el.replaceChildren();if(all)el.append(new Option(all,"all"));for(const [key,label] of Object.entries(items))el.append(new Option(typeof label==="string"?label:label.emoji+" "+label.name,key))}
 function visibleMode(t){let m=mode;if(m==="auto")m=new Date().getDay()===6?"shabbat":"all";return m==="all"||(m==="work"?t.category==="work":m==="home"?t.category==="home"||t.category==="personal":m==="shabbat"?t.category!=="work":true)}
@@ -493,7 +493,7 @@ function changeScreen(name){current=name;document.body.dataset.screen=name;docum
 
 function renderRepeat(){const p=$("repeatPreset").value;$("repeatCustom").classList.toggle("hidden",p!=="custom");$("repeatOptions").classList.toggle("hidden",p==="none")}
 function loadRepeat(t){const r=t.repeat||null;const preset=r?r.unit+":"+r.every:"none";$("repeatPreset").value=[...$("repeatPreset").options].some(o=>o.value===preset)?preset:"custom";$("repeatEvery").value=r?.every||2;$("repeatUnit").value=r?.unit||"day";$("repeatUntil").value=r?.until?MindParser.dateKey(new Date(r.until)):"";$("repeatSeries").checked=true;$("repeatEditChoice").classList.toggle("hidden",!r);renderRepeat()}
-function readRepeat(due,old){const p=$("repeatPreset").value;if(p==="none")return null;if(!due||!$("editRemind").checked)throw Error("לתזכורת חוזרת נדרש תאריך וצלצול פעיל.");const [unit,raw]=p==="custom"?[$("repeatUnit").value,$("repeatEvery").value]:p.split(":");const every=Number(raw);if(!Number.isInteger(every)||every<1||every>365)throw Error("בחר מרווח בין 1 ל-365.");const until=$("repeatUntil").value?new Date($("repeatUntil").value+"T23:59:59").getTime():0;if(until&&until<due)throw Error("תאריך הסיום חייב להיות אחרי תחילת החזרה.");if(old.repeat&&!$("repeatSeries").checked)return old.repeat;return {unit,every,until}}
+function readRepeat(due,old){const p=$("repeatPreset").value;if(old.repeat&&!$("repeatSeries").checked)return old.repeat;if(p==="none")return null;if(!due||!$("editRemind").checked)throw Error("לתזכורת חוזרת נדרש תאריך וצלצול פעיל.");const [unit,raw]=p==="custom"?[$("repeatUnit").value,$("repeatEvery").value]:p.split(":");const every=Number(raw);if(!Number.isInteger(every)||every<1||every>365)throw Error("בחר מרווח בין 1 ל-365.");const until=$("repeatUntil").value?new Date($("repeatUntil").value+"T23:59:59").getTime():0;if(until&&until<due)throw Error("תאריך הסיום חייב להיות אחרי תחילת החזרה.");if(old.repeat&&!$("repeatSeries").checked)return old.repeat;return {unit,every,until}}
 $("repeatPreset").onchange=renderRepeat;
 function edit(id){const t=tasks.find(t=>t.id===id);if(!t)return;editId=id;$("editTitle").value=t.title;$("editDetails").value=t.details||"";$("editCategory").value=t.category;$("editPriority").value=t.priority;$("editSos").checked=!!t.sos;$("editDue").value=inputDate(t.dueAt);$("editRemind").checked=!!t.remind;loadRepeat(t);$("editInfo").textContent=t.remind?statusNames[t.alarmState]||"":"";$("retry").disabled=!t.remind||!t.dueAt||t.dueAt<=Date.now()||t.status==="done";$("markDone").querySelector("span").textContent=t.status==="done"?"פתח מחדש":"סמן כבוצע";$("editor").showModal()}
 function saveEditor(retry=false,complete=false){const old=tasks.find(x=>x.id===editId);if(!old)return;let due=$("editDue").value?new Date($("editDue").value).getTime():null;
@@ -781,14 +781,14 @@ $("confirmMoveCategory").onclick=()=>{
  }catch(e){$("moveCategoryError").textContent=e.message}
 };
 let deleteFromCleanup=false;
-function requestDelete(id,fromCleanup=false){const t=tasks.find(x=>x.id===id);if(!t)return;deleteTarget=t.id;deleteFromCleanup=fromCleanup;$("deleteTaskName").textContent=t.title;$("deleteError").textContent="";$("deleteConfirm").showModal();$("cancelDelete").focus()}
+function requestDelete(id,fromCleanup=false){const t=tasks.find(x=>x.id===id);if(!t)return;deleteTarget=t.id;deleteFromCleanup=fromCleanup;$("repeatDeleteChoice").classList.toggle("hidden",!t.repeat||t.status==="done");$("repeatDeleteMode").value="occurrence";$("deleteTaskName").textContent=t.title;$("deleteError").textContent="";$("deleteConfirm").showModal();$("cancelDelete").focus()}
 $("delete").onclick=()=>requestDelete(editId,current==="cleanup");
 $("cancelDelete").onclick=()=>$("deleteConfirm").close();
 $("deleteConfirm").addEventListener("cancel",e=>{if(deleteRequest)e.preventDefault()});
 $("deleteConfirm").addEventListener("close",()=>{deleteTarget=null;$("confirmDelete").disabled=false;$("cancelDelete").disabled=false});
 $("confirmDelete").onclick=async()=>{const target=deleteTarget,t=tasks.find(x=>x.id===target);if(!target||!t)return;const who=scope,session=deleteFromCleanup?cleanupSession:null,chat=messages.filter(m=>m.taskId===target);$("confirmDelete").disabled=true;$("cancelDelete").disabled=true;try{
- await remove(target);if(scope!==who)return;messages=messages.filter(m=>m.taskId!==target);persist("minddrop.chat",messages);
- if(session&&session===cleanupSession)MindCleanup.decide(session,target,"deleted");rememberUiUndo(t,"deleted",chat,session);$("deleteConfirm").close();if($("editor").open)$("editor").close();refresh();tell("המשימה נמחקה והצלצול בוטל");actionFeedback("deleted",t.title)
+ await remove(target,t.repeat&&t.status!=="done"?$("repeatDeleteMode").value:"series");if(scope!==who)return;messages=messages.filter(m=>m.taskId!==target);persist("minddrop.chat",messages);
+ if(session&&session===cleanupSession)MindCleanup.decide(session,target,"deleted");if(!t.repeat)rememberUiUndo(t,"deleted",chat,session);$("deleteConfirm").close();if($("editor").open)$("editor").close();refresh();tell("המשימה נמחקה והצלצול בוטל");actionFeedback("deleted",t.title)
  }catch(e){if(scope!==who)return;$("deleteError").textContent=e.message;$("confirmDelete").disabled=false;$("cancelDelete").disabled=false}};
 refresh();renderCloud();pollAi();setInterval(pollAi,1500);setInterval(renderAlarmPresentation,1500);
 
