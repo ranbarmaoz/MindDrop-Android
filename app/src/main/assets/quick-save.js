@@ -188,6 +188,92 @@ function parse(input,now=new Date()){
 }
 // Recognize new reminder input without requiring a keyword. Never intercept ordinary questions,
  // explicit no-alarm tasks, or the old "send me N tasks" collection prompt.
+
+ // Structured natural-language batches: metadata is not a task; clocks in descriptions are literal.
+ function recognizeSchedule(input,now=new Date()){
+  let raw=String(input||"").replace(/\r\n?/g,"\n").replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,"").replace(/\u00a0/g," ").replace(/[–—−]/g,"-").replace(/\*\*|__/g,"").trim();
+  if(!raw)return null;
+  // Keep recurring/relative-only and complex unstructured requests in the existing conversation flow.
+  if(/(?:כל יום|כל שבוע|כל חודש|מדי יום|מדי שבוע|מדי חודש|תזכורות חוזרות)(?!\s*[.!?]*$)/.test(raw)&&!/אל תיצור תזכורות חוזרות/.test(raw))return null;
+  const clock=/^\s*(?:(?:[-•*]\s+|\d{1,2}[.)]\s+|#{1,6}\s+))*\s*(\d{1,2}:\d{1,2})(?:\s*-\s*|\s+)(.*)$/;
+  const directive=/^(?:(?:צור|צרי|תיצור|תצרי|הגדר|הגדירי|תזכיר לי|תזכירי לי|שמור|שמרי|הוסף|הוסיפי)\s+(?:לי\s+)?(?:את\s+)?(?:כל\s+)?(?:ה)?(?:משימות|תזכורות|דברים)(?:\s+הבאים|\s+הבאות)?|(?:כל|לכל)\s+(?:ה)?(?:משימות|תזכורות)|להלן\s+(?:לוח הזמנים|המשימות|התזכורות)|לוח הזמנים שלי|אל תיצור תזכורות חוזרות|צור משימה נפרדת לכל שורה)(?=$|[\s:,.!-])/;
+  const stripRow=s=>s.trim().replace(/^(?:#{1,6}\s+|[-•*]\s+|\d{1,2}[.)]\s+)+/,"").trim();
+  const lines=raw.split("\n").map(stripRow).filter(Boolean);
+  const first=lines[0]||"";
+  if(!directive.test(first)&&lines.filter(x=>clock.test(x)).length<2&&!(lines.length===1&&/^\d{1,2}:\d{2}\s*-\s*.+\s+\d{1,2}:\d{2}\s*-\s*/.test(first)))return null;
+  // Split continuous schedules only at clock boundaries not qualified as a deadline or range.
+  const rows=[];
+  for(const line of lines){
+   const marks=[...line.matchAll(/(?:^|\s)(?:(?:\d{1,2}[.)]|[-•*])\s+)?(\d{1,2}:\d{1,2})(?=\s*-\s*|\s+)/g)].filter(m=>{
+    const before=line.slice(0,m.index).trimEnd();
+    if(/(?:עד|עד השעה|לסיים ב-?|לסיים עד|דדליין|בשעה|בין|מ-?|[-])$/.test(before)&&!/(?:^|\s)משימות$/.test(before))return false;
+    if(!before)return true;
+    if(directive.test(line)&&!/\d{1,2}:\d{1,2}/.test(before))return true;
+    return /^\d{1,2}:\d{1,2}/.test(line)||/\d{1,2}:\d{1,2}/.test(before);
+   });
+   if(!marks.length){rows.push(line);continue}
+   let cursor=0;
+   for(const m of marks){if(m.index>cursor){const part=line.slice(cursor,m.index).trim();if(part)rows.push(part)}cursor=m.index;}
+   const tail=line.slice(cursor).trim();if(tail)rows.push(tail);
+  }
+  const cleaned=rows.map(stripRow).filter(Boolean);
+  const expanded=[];
+  for(const row of cleaned){
+   // A trailing global instruction is not part of the final task.
+   const m=row.match(/^(.*?)\s+((?:כל|לכל)\s+(?:ה)?(?:משימות|תזכורות)\s+(?:הן\s+)?(?:חד[- ]?פעמיות|ליום|למחר|להיום).*)$/);
+   if(m&&m[1])expanded.push(m[1].trim(),m[2].trim());else expanded.push(row);
+  }
+  let shared=null;const items=[],errors=[],taskRows=[];
+  const weekdayNames=["ראשון","שני","שלישי","רביעי","חמישי","שישי","שבת"];
+  function resolveHeader(row){
+   const numeric=row.match(/(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[./-]\d{1,2}(?:[./-]\d{2,4})?)/);
+   const weekday=row.match(/(?:ליום|ביום|יום)\s+(ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת)/);
+   const relative=row.match(/(?:ל|ב)?(?:מחרתיים|מחר|היום)(?![א-ת])/);
+   const d=numeric?parseDate(numeric[0],now):weekday?P.findWeekday(row,now)?.date:relative?parseDate(relative[0],now):null;
+   if((numeric||weekday||relative)&&!d)return "התאריך המשותף אינו תקין";
+   if(d&&numeric&&weekday&&weekdayNames[d.getDay()]!==weekday[1])return "יום השבוע והתאריך אינם תואמים";
+   if(d&&shared&&+d!==+shared)return "צוינו שני תאריכים משותפים שונים";
+   if(d)shared=d;
+   return null;
+  }
+  for(const row of expanded){
+   if(directive.test(row)&&!clock.test(row)){
+    const error=resolveHeader(row);if(error)return {errors:[error+": "+row],items:[],directBatch:true};
+    continue;
+   }
+   if(/^#{1,6}\s|^(?:בוקר|צהריים|אחר הצהריים|ערב|לילה|לו[״"]?ז)\s*:?$/.test(row))continue;
+   taskRows.push(row);
+  }
+  if(!taskRows.length||(!taskRows.some(r=>clock.test(r))))return null;
+  if(taskRows.length>MAX)return {errors:["אפשר לקלוט עד 50 משימות בכל הודעה."],items:[],directBatch:true};
+  // A global instruction with a date can appear at either end; apply it before parsing.
+  for(let i=0;i<taskRows.length;i++){
+   const row=taskRows[i],m=row.match(clock);let parsed;
+   if(m){
+    let literal=m[2].trim(),time=m[1],date=shared;
+    if(!literal||!/[א-תa-z]/i.test(literal)){errors.push("שורה "+(i+1)+": חסרה כותרת - "+row);continue}
+    const explicitDate=literal.match(/^(?:בתאריך\s*|ביום\s+)?(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[./]\d{1,2}(?:[./]\d{2,4})?|מחרתיים|מחר|היום)\s*[,;:-]\s*(.+)$/);
+    if(explicitDate){date=parseDate(explicitDate[1],now);if(!date){errors.push("שורה "+(i+1)+": תאריך לא תקין - "+row);continue}literal=explicitDate[2]}
+    parsed=task("משימה | שעה: "+time,now,date);
+    if(!parsed.error){
+     // Preserve every word/number, including deadlines and the end of a time range.
+     const detail=literal.match(/^(.*?)\s*[.;]\s*((?:לסיים|עד השעה|דדליין|הערות|פירוט)\b.*|(?:לסיים|עד השעה|דדליין|הערות|פירוט).*)$/);
+     parsed.task.title=detail&&detail[1]?detail[1]:literal;
+     parsed.task.details=detail&&detail[2]?detail[2]:literal;
+     const guess=P.classify(literal,true);parsed.task.category=guess.category;parsed.task.priority=guess.priority;
+     parsed.raw=row;
+    }
+   }else{
+    // Do not manufacture a noon alarm out of arbitrary prose.
+    if(!shared||!directive.test(first)||!/[א-תa-z]/i.test(row)){errors.push("שורה "+(i+1)+": נדרש מועד ברור - "+row);continue}
+    parsed=task(row,now,shared);
+   }
+   if(parsed.error||parsed.past){errors.push("שורה "+(i+1)+": "+(parsed.error||"המועד כבר עבר")+" - "+row);continue}
+   items.push(parsed);
+  }
+  return {items,errors,directBatch:true,total:taskRows.length};
+ }
+
 function recognize(input,now=new Date()){
  const correction=P.correctWeekdays(input),raw=correction.text.trim();if(!raw)return null;if(correction.ambiguous.length)return {errors:["לאיזה יום התכוונת? "+correction.ambiguous[0].candidates.join(" או ")],recoverable:true};
  if(trigger.test(raw))return parse(raw,now);
@@ -227,5 +313,5 @@ function modelItem(item,original,now){
  if(!r||r.error||!r.task.remind)return null;
  r.task.title=item.title;r.task.details=item.details||item.title;r.raw=item.title;r.modelDate=true;return r;
 }
-const api={parse,recognize,modelItem};if(typeof module!=="undefined")module.exports=api;else root.MindQuickSave=api;
+const api={parse,recognize,recognizeSchedule,modelItem};if(typeof module!=="undefined")module.exports=api;else root.MindQuickSave=api;
 })(typeof window!=="undefined"?window:globalThis);

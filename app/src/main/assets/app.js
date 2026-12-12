@@ -261,6 +261,8 @@ function send(text){text=(text||"").trim();if(!text)return;if(aiRequest){tell("�
   const query=/[\r\n]/.test(text)?null:MindTaskQuery.recognize(text,req.pending?null:prior?.taskQuery);
   if(query){finishRequest(req,()=>processResult({kind:"query",pending:req.pending,query}));return}
   if(!req.pending){
+   const structured=MindQuickSave.recognizeSchedule(text,at);
+   if(structured){req.minDelay=0;finishRequest(req,()=>processResult({kind:"structuredBatch",batch:structured,pending:null}));return}
    const capture=MindQuickSave.recognize(text,at);
    if(capture&&!(capture.recoverable&&aiEnabled&&aiState.status==="ready"&&!aiState.busy&&native?.aiAsk)){req.minDelay=0;finishRequest(req,()=>processResult(capture.errors
     ?{kind:"reply",pending:null,text:"לא נשמרו משימות. יש לתקן את הפרטים הבאים:\n"+capture.errors.join("\n")}
@@ -302,6 +304,34 @@ function processResult(parsed){try{
   addMessage({role:"bot",text:MindTaskQuery.answer(parsed.query,live,new Date()),taskQuery:parsed.query.unsupported?MindTaskQuery.validate({action:"count"}):MindTaskQuery.validate(parsed.query)});return;
  }
  if(parsed.kind==="reply"){addMessage({role:"bot",text:parsed.text});return}
+ if(parsed.kind==="structuredBatch"){
+  const batch=parsed.batch,errors=[...(batch.errors||[])],items=batch.items||[];
+  let saved=0,scheduled=0,muted=0,duplicates=0;
+  if(getCloud().scope!==scope)throw Error("החשבון השתנה. נסה שוב.");
+  const live=native?JSON.parse(native.tasks()):safe("minddrop.preview",[]);
+  if(!Array.isArray(live))throw Error("לא ניתן לקרוא משימות קיימות.");
+  const key=t=>JSON.stringify([String(t.title||"").trim(),String(t.details||"").trim(),Number(t.dueAt),!!t.remind]);
+  const seen=new Set(live.filter(t=>t.status!=="done").map(key));
+  for(const entry of items){
+   const t=entry.task,k=key(t);
+   if(seen.has(k)){duplicates++;continue}
+   if(t.dueAt<=Date.now()){errors.push(t.title+" - המועד כבר עבר");continue}
+   try{
+    const result=save(t);seen.add(k);saved++;
+    if(result.alarmState==="scheduled")scheduled++;
+    else if(result.alarmState==="muted")muted++;
+    else errors.push(result.title+" - נשמרה אך "+(statusNames[result.alarmState]||"הצלצול לא תוזמן"));
+   }catch(e){errors.push("לא נשמרה "+t.title+" - "+e.message)}
+  }
+  renderOverview();renderTimeline();
+  const dates=[...new Set(items.map(e=>MindParser.formatDate(new Date(e.task.dueAt))))];
+  let summary="נשמרו "+saved+" מתוך "+(batch.total??items.length)+" משימות. "+scheduled+" צלצולים תוזמנו.";
+  if(dates.length)summary+=" "+dates.join(", ")+".";
+  if(duplicates)summary+=" "+duplicates+" כבר קיימות ולא שוכפלו.";
+  if(muted)summary+=" "+muted+" מושהות במצב שקט.";
+  if(errors.length)summary+="\n"+errors.join("\n")+"\nאפשר לשלוח שוב רק את הפריטים שדורשים תיקון.";
+  addMessage({role:"bot",text:summary});return;
+ }
  if(parsed.kind==="commit"){
   const quick=!!parsed.fastCapture,requireAlarm=!!parsed.pending?.requireAlarm;
   if(requireAlarm&&parsed.items.some(e=>!e.task.remind||!e.task.dueAt||e.task.dueAt<=Date.now())){
