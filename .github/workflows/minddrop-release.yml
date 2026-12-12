@@ -1,0 +1,142 @@
+name: MindDrop controlled release
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Sign a successful CI build, or publish a previously signed and device-tested artifact
+        type: choice
+        options: [sign, publish]
+        required: true
+      run_id:
+        description: CI run ID (sign) or signing workflow run ID (publish)
+        required: true
+        type: string
+      tested_sha256:
+        description: SHA-256 of the exact device-tested APK (required for publish)
+        required: false
+        type: string
+      notes:
+        description: Public release notes (required for publish)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: minddrop-release
+  cancel-in-progress: false
+
+jobs:
+  sign:
+    if: github.ref == 'refs/heads/main' && inputs.operation == 'sign'
+    runs-on: ubuntu-24.04
+    environment: minddrop-signing
+    steps:
+      - name: Validate successful trusted CI run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" | jq -e --arg repo "$GITHUB_REPOSITORY" '.conclusion == "success" and .head_repository.full_name == $repo and .path == ".github/workflows/android.yml" and (.head_branch == "main" or (.head_branch | startswith("release/"))) and (.event == "push" or .event == "workflow_dispatch")' >/dev/null
+      - uses: actions/download-artifact@v4
+        with:
+          name: MindDrop-Android-v2-test
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          path: input
+      - name: Sign with the existing release key
+        env:
+          KEYSTORE_B64: ${{ secrets.MINDDROP_KEYSTORE_B64 }}
+          KS_PASSWORD: ${{ secrets.MINDDROP_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_B64" && test -n "$KS_PASSWORD"
+          sdkmanager "build-tools;35.0.0" >/dev/null
+          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          umask 077
+          keyfile="$(mktemp)"
+          trap 'rm -f "$keyfile"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$keyfile"
+          mkdir -p signed
+          "$signer" sign --ks "$keyfile" --ks-type PKCS12 --ks-pass env:KS_PASSWORD --key-pass env:KS_PASSWORD --v4-signing-enabled false --out signed/MindDrop.apk input/app-debug.apk
+          "$signer" verify --print-certs signed/MindDrop.apk > "$RUNNER_TEMP/certs.txt"
+          test "$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/certs.txt")" = "1e06deb3585db825eae48450ad8093cf2419a5ab0243f21727061d4223b18531"
+          test "$(grep -c 'certificate SHA-256 digest:' "$RUNNER_TEMP/certs.txt")" -eq 1
+          sha256sum signed/MindDrop.apk | tee signed/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MindDrop-signed-candidate
+          path: signed/
+          if-no-files-found: error
+
+  publish:
+    if: github.ref == 'refs/heads/main' && inputs.operation == 'publish'
+    runs-on: ubuntu-24.04
+    environment: minddrop-production
+    steps:
+      - name: Validate signed candidate provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" | jq -e --arg repo "$GITHUB_REPOSITORY" '.conclusion == "success" and .head_repository.full_name == $repo and .head_branch == "main" and .path == ".github/workflows/minddrop-release.yml" and .event == "workflow_dispatch"' >/dev/null
+      - uses: actions/download-artifact@v4
+        with:
+          name: MindDrop-signed-candidate
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          path: candidate
+      - name: Verify exact device-tested APK and metadata
+        id: verify
+        env:
+          EXPECTED: ${{ inputs.tested_sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED" =~ ^[a-f0-9]{64}$ ]]
+          actual="$(sha256sum candidate/MindDrop.apk | cut -d' ' -f1)"
+          test "$actual" = "$EXPECTED"
+          sdkmanager "build-tools;35.0.0" >/dev/null
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/apksigner" verify --print-certs candidate/MindDrop.apk > "$RUNNER_TEMP/certs.txt"
+          test "$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/certs.txt")" = "1e06deb3585db825eae48450ad8093cf2419a5ab0243f21727061d4223b18531"
+          test "$(grep -c 'certificate SHA-256 digest:' "$RUNNER_TEMP/certs.txt")" -eq 1
+          badging="$("$tools/aapt" dump badging candidate/MindDrop.apk | sed -n '1p')"
+          pkg="$(sed -n "s/.*name='\([^']*\)'.*/\1/p" <<< "$badging")"
+          code="$(sed -n "s/.*versionCode='\([^']*\)'.*/\1/p" <<< "$badging")"
+          version="$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" <<< "$badging")"
+          test "$pkg" = "com.minddrop.reminder.v2"
+          [[ "$code" =~ ^[1-9][0-9]*$ ]]
+          [[ "$version" =~ ^[0-9A-Za-z._-]{1,80}$ ]]
+          size="$(stat -c '%s' candidate/MindDrop.apk)"
+          (( size > 0 && size <= 50000000 ))
+          printf 'code=%s\nversion=%s\nsize=%s\nhash=%s\n' "$code" "$version" "$size" "$actual" >> "$GITHUB_OUTPUT"
+      - name: Upload, verify remote bytes, then publish metadata
+        env:
+          SUPABASE_SERVICE_ROLE: ${{ secrets.MINDDROP_SUPABASE_SERVICE_ROLE }}
+          VERSION_CODE: ${{ steps.verify.outputs.code }}
+          VERSION_NAME: ${{ steps.verify.outputs.version }}
+          SIZE_BYTES: ${{ steps.verify.outputs.size }}
+          HASH: ${{ steps.verify.outputs.hash }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_SERVICE_ROLE"
+          test -n "$NOTES"
+          base="https://amtimjepeszwqaqpnsyf.supabase.co"
+          obj="v$VERSION_CODE/$HASH/MindDrop.apk"
+          auth=(-H "apikey: $SUPABASE_SERVICE_ROLE" -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE")
+          latest="$(curl --fail --silent --show-error "${auth[@]}" "$base/rest/v1/minddrop_updates?select=version_code&order=version_code.desc&limit=1" | jq -er '.[0].version_code // 0')"
+          (( VERSION_CODE > latest ))
+          curl --fail --silent --show-error --connect-timeout 20 --max-time 300 -X POST "${auth[@]}" -H "Content-Type: application/vnd.android.package-archive" -H "x-upsert: false" --data-binary @candidate/MindDrop.apk "$base/storage/v1/object/minddrop-updates/$obj" >/dev/null
+          curl --fail --silent --show-error --connect-timeout 20 --max-time 300 "${auth[@]}" "$base/storage/v1/object/authenticated/minddrop-updates/$obj" -o "$RUNNER_TEMP/remote.apk"
+          test "$(stat -c '%s' "$RUNNER_TEMP/remote.apk")" = "$SIZE_BYTES"
+          test "$(sha256sum "$RUNNER_TEMP/remote.apk" | cut -d' ' -f1)" = "$HASH"
+          jq -n --argjson code "$VERSION_CODE" --arg version "$VERSION_NAME" --arg notes "$NOTES" --arg hash "$HASH" --argjson size "$SIZE_BYTES" '{version_code:$code,version_name:$version,notes:$notes,sha256:$hash,size_bytes:$size}' > "$RUNNER_TEMP/release.json"
+          curl --fail --silent --show-error -X POST "${auth[@]}" -H "Content-Type: application/json" -H "Prefer: return=minimal" --data-binary @"$RUNNER_TEMP/release.json" "$base/rest/v1/minddrop_updates" >/dev/null
+          curl --fail --silent --show-error "${auth[@]}" "$base/rest/v1/minddrop_updates?select=version_code,sha256,size_bytes&order=version_code.desc&limit=1" | jq -e --argjson code "$VERSION_CODE" --arg hash "$HASH" --argjson size "$SIZE_BYTES" '.[0] | .version_code == $code and .sha256 == $hash and .size_bytes == $size' >/dev/null
+          echo "Published verified MindDrop $VERSION_NAME ($VERSION_CODE)."
