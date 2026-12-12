@@ -193,6 +193,9 @@ function parse(input,now=new Date()){
  function recognizeSchedule(input,now=new Date()){
   let raw=String(input||"").replace(/\r\n?/g,"\n").replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,"").replace(/\u00a0/g," ").replace(/[–—−]/g,"-").replace(/\*\*|__/g,"").trim();
   if(!raw)return null;
+  // Preserve the explicit quick-save and counted-batch confirmation flows.
+  const heading=raw.split("\n")[0].trim();
+  if(trigger.test(raw)||/^(?:(?:צור(?:י)?|תיצור(?:י)?|הגדר(?:י)?|תוסיף(?:י)?|הוסף(?:י)?)\s+(?:לי\s+)?)?\d{1,2}\s+(?:משימות|תזכורות)(?:\s|:|$)/.test(heading)||/(?:בלי|ללא)\s+(?:צלצולים?|תזכורות?|מועד|שעון מעורר)|רק משימה/.test(heading)||/(?:קטגוריה|עדיפות|תחום)\s*[: ]/.test(heading))return null;
   // Keep recurring/relative-only and complex unstructured requests in the existing conversation flow.
   if(/(?:כל יום|כל שבוע|כל חודש|מדי יום|מדי שבוע|מדי חודש|תזכורות חוזרות)(?!\s*[.!?]*$)/.test(raw)&&!/אל תיצור תזכורות חוזרות/.test(raw))return null;
   const clock=/^\s*(?:(?:[-•*]\s+|\d{1,2}[.)]\s+|#{1,6}\s+))*\s*(\d{1,2}:\d{1,2})(?:\s*-\s*|\s+)(.*)$/;
